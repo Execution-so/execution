@@ -1,0 +1,73 @@
+{
+  "cache_key": "cache_150945_59e44ac29e32cdbde01dd7ec0760b2d737812e70795b64f0520dc7875dfade73",
+  "cache_target_age": "2026-06-06T13:10:15.393589Z",
+  "calculation_trigger": null,
+  "clickhouse": "SELECT\n    count(DISTINCT if(not(empty(events__override.distinct_id)), events__override.person_id, events.person_id)) AS `count(DISTINCT if(not(empty(override.distinct_id)), override.person_id, event_person_id))`\nFROM\n    events\n    LEFT OUTER JOIN (SELECT\n        tupleElement(argMax(tuple(person_distinct_id_overrides.person_id), person_distinct_id_overrides.version), 1) AS person_id,\n        person_distinct_id_overrides.distinct_id AS distinct_id\n    FROM\n        person_distinct_id_overrides\n    WHERE\n        equals(person_distinct_id_overrides.team_id, 150945)\n    GROUP BY\n        person_distinct_id_overrides.distinct_id\n    HAVING\n        ifNull(equals(tupleElement(argMax(tuple(person_distinct_id_overrides.is_deleted), person_distinct_id_overrides.version), 1), 0), 0)\n    SETTINGS optimize_aggregation_in_order=1) AS events__override ON equals(events.distinct_id, events__override.distinct_id)\nWHERE\n    and(equals(events.team_id, 150945), greaterOrEquals(events.timestamp, minus(now64(6, %(hogql_val_0)s), toIntervalDay(7))))\nLIMIT 101\nOFFSET 0 SETTINGS readonly=2, max_execution_time=10, max_threads=60, allow_experimental_object_type=1, max_ast_elements=4000000, max_expanded_ast_elements=4000000, max_bytes_before_external_group_by=0, transform_null_in=1, optimize_min_equality_disjunction_chain_length=4294967295, optimize_min_inequality_conjunction_chain_length=4294967295, allow_experimental_join_condition=1, use_hive_partitioning=0",
+  "columns": [
+    "count(DISTINCT person_id)"
+  ],
+  "error": null,
+  "explain": null,
+  "hasMore": false,
+  "hogql": "SELECT\n    count(DISTINCT person_id)\nFROM\n    events\nWHERE\n    greaterOrEquals(timestamp, minus(now(), toIntervalDay(7)))\nLIMIT 101\nOFFSET 0",
+  "is_cached": true,
+  "last_refresh": "2026-06-06T07:10:15.393589Z",
+  "limit": 100,
+  "metadata": null,
+  "modifiers": {
+    "bounceRateDurationSeconds": null,
+    "bounceRatePageViewMode": "count_pageviews",
+    "convertToProjectTimezone": true,
+    "customChannelTypeRules": null,
+    "dataWarehouseEventsModifiers": null,
+    "debug": null,
+    "forceClickhouseDataSkippingIndexes": null,
+    "formatCsvAllowDoubleQuotes": null,
+    "inCohortVia": "subquery",
+    "inlineCohortCalculation": "auto",
+    "materializationMode": "legacy_null_as_null",
+    "materializedColumnsOptimizationMode": null,
+    "optimizeJoinedFilters": false,
+    "optimizeProjections": true,
+    "parserMode": null,
+    "personsArgMaxVersion": "auto",
+    "personsJoinMode": null,
+    "personsOnEventsMode": "person_id_override_properties_on_events",
+    "propertyGroupsMode": "optimized",
+    "pushDownPredicates": null,
+    "s3TableUseInvalidColumns": null,
+    "sessionIdPushdown": false,
+    "sessionPropertyPreAggregation": false,
+    "sessionTableVersion": "auto",
+    "sessionsV2JoinMode": "uuid",
+    "timings": null,
+    "useMaterializedViews": true,
+    "usePreaggregatedIntermediateResults": null,
+    "usePreaggregatedTableTransforms": null,
+    "useWebAnalyticsPreAggregatedTables": null
+  },
+  "next_allowed_client_refresh": "2026-06-06T07:11:15.393589Z",
+  "offset": 0,
+  "query": null,
+  "query_metadata": {
+    "events": [],
+    "updated_at": "2026-06-06T07:10:16.064675Z"
+  },
+  "query_status": null,
+  "resolved_compare_date_range": null,
+  "resolved_date_range": null,
+  "results": [
+    [
+      29
+    ]
+  ],
+  "timezone": "UTC",
+  "timings": null,
+  "types": [
+    [
+      "count(DISTINCT if(not(empty(override.distinct_id)), override.person_id, event_person_id))",
+      "UInt64"
+    ]
+  ],
+  "warnings": null
+}

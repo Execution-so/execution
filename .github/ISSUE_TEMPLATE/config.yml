@@ -1,0 +1,10 @@
+# The repo slug comes from the open source plan (execution-so/execution).
+# If the public repo gets another name, these two links are the only place to change.
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help
+    url: https://github.com/execution-so/execution/discussions
+    about: Ask in Discussions. Issues are for bugs and feature ideas.
+  - name: Security problem
+    url: https://github.com/execution-so/execution/security/advisories/new
+    about: Report it privately. Never in a public issue.

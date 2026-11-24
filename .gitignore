@@ -1,0 +1,71 @@
+node_modules
+dist
+.DS_Store
+server/public
+vite.config.ts.*
+*.tar.gz
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Uploads
+uploads/
+.superpowers/
+.worktrees/
+
+# Local-only stash (kept on disk for later, not for prod)
+
+# Playwright
+playwright-report/
+test-results/
+playwright/.cache/
+
+# Phase 0.5: prod env file w/ Railway DB credentials. Standard `.env*` patterns
+# above only match dot conventions (`.env.local` etc.); add explicit `.env-*` to
+# catch the dash variant and prevent accidental commit of prod secrets.
+.env-*
+.env.production
+.gstack/
+
+# Playwright MCP console logs — ephemeral, regenerated every run.
+.playwright-mcp/
+
+# Generated knowledge graph — rebuilt by the graphify post-commit/checkout hook.
+graphify-out/
+
+# Local working context / scratch notes (not for the repo).
+.context/
+
+# Editor/script backups (e.g. server/storage.ts.bak).
+*.bak
+*.bak[0-9]
+
+# Loose verification screenshots dumped at repo root during dogfooding.
+# Root-only (leading slash) so tracked app/client images are unaffected.
+/*.png
+
+# Transient harness lock — should never have been tracked.
+.claude/scheduled_tasks.lock
+
+# One-off probe/spike scripts (see CLAUDE.md "One-off scripts" rule).
+server/scripts/scratch/
+
+# Claude Design handoff bundles (claude.ai/design). ~13 MB of HTML/PNG/SVG
+# prototypes kept on disk as reference; re-exportable from Claude Design on
+# demand, so they stay out of git history (which never shrinks).
+# NOTE: this is GetVelocity v2/v3 prior art, NOT Execution.so work.
+newhomepage/
+
+# Generated exports of docs/getvelocity-architecture.drawio. The .drawio
+# source IS tracked; these are regenerable from it via the drawio CLI.
+docs/getvelocity-architecture.png
+docs/getvelocity-architecture.svg
+docs/getvelocity-architecture.pdf
+docs/getvelocity-architecture.drawio.png
+
+# Codex CLI leftovers (agent config it writes at the repo root; not part of the app)
+.agents/
+AGENTS.md
+*.swp

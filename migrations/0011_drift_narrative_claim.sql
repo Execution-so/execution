@@ -1,0 +1,1 @@
+ALTER TABLE "drift_findings" ADD COLUMN "narrative_claimed_at" timestamp with time zone;

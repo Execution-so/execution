@@ -1,0 +1,171 @@
+@layer theme, base, editorial, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./styles/editorial.css";
+
+/* Hide Spline free-tier watermark */
+[data-logo="spline"],
+a[href*="spline.design"] img,
+div[style*="spline"] a,
+canvas ~ div a[href*="spline"],
+canvas ~ a[href*="spline"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: 0.25rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  --font-sans: 'Inter', sans-serif;
+
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+
+  @keyframes accordion-down {
+    from { height: 0 }
+    to { height: var(--radix-accordion-content-height) }
+  }
+  @keyframes accordion-up {
+    from { height: var(--radix-accordion-content-height) }
+    to { height: 0 }
+  }
+}
+
+/* Pace FAB keyframes live at top level (NOT inside @theme) so Tailwind 4
+   doesn't tree-shake them — the FAB references them via inline-style
+   animationName, not a Tailwind utility class, so the tracker has no way
+   to know they're used. */
+@keyframes pace-fab-heartbeat {
+  0%, 100% {
+    box-shadow: 0 6px 20px -6px rgba(28, 26, 23, 0.55);
+  }
+  50% {
+    box-shadow:
+      0 10px 32px -4px rgba(28, 26, 23, 0.95),
+      0 0 0 6px rgba(28, 26, 23, 0.10);
+  }
+}
+@keyframes pace-fab-pulse {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+/* Onboarding ProfileField empty->filled capture flash */
+@keyframes pf-check-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tint-flash {
+  /* Fade from an accent pulse down to the row's resting filled tint (accent
+     at 4%, the same value ProfileField sets inline) - NOT transparent - so
+     there's no end-frame snap back when the class is removed. */
+  0%   { background: color-mix(in srgb, var(--ed-accent) 12%, transparent); }
+  100% { background: color-mix(in srgb, var(--ed-accent) 4%, transparent); }
+}
+.pf-flash-row { animation: pf-tint-flash 600ms ease-out; }
+.pf-flash-check { animation: pf-check-pop 220ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-flash-row, .pf-flash-check { animation: none !important; }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    overflow-x: hidden;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    @apply tracking-tight;
+  }
+}
+
+/* Pace Avatar Animations */
+@keyframes float-1 {
+  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.6; }
+  50% { transform: translateY(-8px) translateX(4px); opacity: 0.3; }
+}
+@keyframes float-2 {
+  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.5; }
+  50% { transform: translateY(6px) translateX(-6px); opacity: 0.2; }
+}
+@keyframes float-3 {
+  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.4; }
+  50% { transform: translateY(-4px) translateX(-4px); opacity: 0.6; }
+}
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-float-1 { animation: float-1 3s ease-in-out infinite; }
+.animate-float-2 { animation: float-2 4s ease-in-out infinite 0.5s; }
+.animate-float-3 { animation: float-3 3.5s ease-in-out infinite 1s; }
+.animate-spin-slow { animation: spin-slow 8s linear infinite; }
+
+/* Pace thinking dot, used by the chat and onboarding bubbles while a reply streams. */
+@keyframes pace-thinking-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.45; transform: scale(0.85); }
+}
+.pace-thinking-dot { animation: pace-thinking-pulse 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .pace-thinking-dot { animation: none; }
+}
+
+/* PaceWorkflowChecklist — left-edge sliding progress bar for the active step
+   (D2) + spinner for the in_progress status icon + final completion pulse. */
+@keyframes progress-loop {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+@keyframes pace-workflow-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes pace-workflow-final-pulse {
+  0%   { opacity: 0; transform: scaleX(0.6); }
+  50%  { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0.4; transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-bar,
+  .final-pulse { animation: none !important; }
+}

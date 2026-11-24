@@ -1,0 +1,1 @@
+ALTER TABLE "workspaces" ADD COLUMN "pace_memory_auto_promote" boolean DEFAULT false NOT NULL;

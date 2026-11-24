@@ -1,0 +1,1 @@
+ALTER TABLE "initiatives" ADD COLUMN "weight" numeric(3, 2) DEFAULT '1.0' NOT NULL;

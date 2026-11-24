@@ -1,0 +1,53 @@
+# Execution.so, self-hosted: the app and PostgreSQL 16 with pgvector.
+#   docker compose up
+# then open http://localhost:3000. Settings go in an optional .env file next
+# to this one (see .env.example); the app starts without it.
+# Needs Docker Compose 2.24 or newer.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: execution
+      # Reachable only from inside this compose network (no published port).
+      POSTGRES_PASSWORD: execution
+      POSTGRES_DB: execution
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U execution -d execution"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://execution:execution@db:5432/execution}
+      # Fixed here so a line in .env cannot change what the container runs as.
+      NODE_ENV: production
+      PORT: "3000"
+      SELF_HOSTED: "true"
+      # The address people open in their browser. Invite and reset links use
+      # it, and so does every tool that sends the browser back after sign in.
+      # It follows PORT until you set it.
+      APP_URL: ${APP_URL:-http://localhost:${PORT:-3000}}
+    ports:
+      # Only this machine can reach the server until you say otherwise: until
+      # the first account exists, anyone who can reach it can claim it. Put a
+      # reverse proxy in front, or set BIND=0.0.0.0 in .env to listen on every
+      # network interface.
+      - "${BIND:-127.0.0.1}:${PORT:-3000}:3000"
+    volumes:
+      - app-data:/data
+
+volumes:
+  db-data:
+  app-data:

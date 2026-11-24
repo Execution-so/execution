@@ -1,0 +1,1 @@
+ALTER TABLE "plans" ADD COLUMN "measures_only" boolean DEFAULT false NOT NULL;

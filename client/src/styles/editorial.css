@@ -1,0 +1,389 @@
+/* Editorial theme kit (rebrand phase 2, T1).
+   Layer: editorial. Scope: html[data-theme="editorial"].
+   Source: docs/design/execution-so-v3/v3/{colors_and_type,ui}.css and the
+   design doc's private <style> block. client/index.html sets the attribute
+   on <html>, so this applies everywhere. */
+@layer editorial {
+
+html[data-theme="editorial"] {
+  /* warm paper surfaces */
+  --paper:      #FBFAF8;
+  --paper-2:    #F5F3EF;
+  --paper-3:    #EFEBE4;
+  --surface:    #FFFFFF;
+  --surface-in: #FAF8F5;
+
+  /* warm ink */
+  --ink-0: #000000;
+  --ink-1: #1C1A17;
+  --ink-2: #4A453F;
+  --ink-3: #6D665F;
+  --ink-4: #A8A19A;
+  --ink-on:#FBFAF8;
+
+  /* hairlines - the primary structural device */
+  --rule:        #E7E2DA;
+  --rule-strong: #D5CEC3;
+  --rule-ink:    #1C1A17;
+
+  /* accent - deepened violet for warm light */
+  --ed-accent:       #5B2AC4;
+  --ed-accent-hover: #4A1FA8;
+  --ed-accent-tint:  #F1ECFC;
+  --ed-accent-rule:  #DCCFF7;
+
+  /* semantic, warmed (no bright web reds) */
+  --drift:        #A93F26;
+  --drift-tint:   #FBEFEA;
+  --drift-rule:   #F0DCD3;
+  --caution:      #7F5A12;
+  --caution-tint: #FAF3E2;
+  --caution-rule: #EBDCB6;
+  --steady:       #2F6B4F;
+  --steady-tint:  #EBF4EF;
+  --steady-rule:  #CFE3D8;
+
+  /* hover + link states */
+  --hover-paper:  #EAE5DC;
+  --link-visited: #4A1FA8;
+
+  /* type */
+  --serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --sans:  'Inter', system-ui, -apple-system, sans-serif;
+  --mono:  'JetBrains Mono', ui-monospace, Menlo, monospace;
+
+  --step--1: 0.8125rem;
+  --step-0:  1rem;
+  --step-1:  1.0625rem;
+  --step-2:  1.375rem;
+  --step-3:  1.875rem;
+  --step-4:  2.75rem;
+  --step-5:  4rem;
+  --step-6:  5.25rem;
+
+  /* space */
+  --s1:0.25rem; --s2:0.5rem; --s3:0.75rem; --s4:1rem; --s5:1.5rem;
+  --s6:2rem; --s7:3rem; --s8:4.5rem; --s9:7rem; --s10:10rem;
+
+  /* radii - smaller than v2; editorial, not bubbly */
+  --r-sm:4px; --r-md:8px; --r-lg:14px; --r-pill:9999px;
+
+  /* elevation - used sparingly; borders do the work */
+  --lift-1: 0 1px 2px rgba(28,26,23,.04);
+  --lift-2: 0 8px 28px -12px rgba(28,26,23,.14), 0 2px 6px rgba(28,26,23,.04);
+
+  --ease: cubic-bezier(.2,.8,.2,1);
+  --measure: 62ch;
+  --wide: 1120px;
+
+  /* shadcn semantic theme, warm (E1). HSL triples of the kit hexes. */
+  --background: 40 27% 98%;        /* --paper #FBFAF8 */
+  --foreground: 36 10% 10%;        /* --ink-1 #1C1A17 */
+  --card: 0 0% 100%;               /* --surface #FFFFFF */
+  --card-foreground: 36 10% 10%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 36 10% 10%;
+  --primary: 259 65% 47%;          /* --ed-accent #5B2AC4 */
+  --primary-foreground: 40 27% 98%;
+  --secondary: 40 23% 95%;         /* --paper-2 #F5F3EF */
+  --secondary-foreground: 36 10% 10%;
+  --muted: 40 23% 95%;
+  --muted-foreground: 30 7% 40%;   /* --ink-3 #6D665F */
+  --accent: 264 70% 96%;           /* --ed-accent-tint #F1ECFC */
+  --accent-foreground: 259 65% 47%;
+  --destructive: 12 63% 41%;       /* --drift #A93F26 */
+  --destructive-foreground: 40 27% 98%;
+  --border: 37 22% 88%;            /* --rule #E7E2DA */
+  --input: 37 22% 88%;
+  --ring: 259 65% 47%;
+}
+
+/* keyframes live in the layer, not under the scoped selector */
+@keyframes drift-left{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes menu-in{from{transform:translateY(6px);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes drawer-in{from{transform:translateX(30px);opacity:.35}to{transform:translateX(0);opacity:1}}
+@keyframes scrim-in{from{opacity:0}to{opacity:1}}
+@keyframes bar-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* ---- base type (colors_and_type.css) ---- */
+html[data-theme="editorial"] body{margin:0;background:var(--paper);color:var(--ink-1);font:400 var(--step-0)/1.65 var(--sans);-webkit-font-smoothing:antialiased;font-feature-settings:'ss01','cv11'}
+
+html[data-theme="editorial"] .display{font-family:var(--serif);font-weight:400;letter-spacing:-.02em;line-height:.98;color:var(--ink-1);margin:0}
+html[data-theme="editorial"] .display em{font-style:italic;color:var(--ed-accent)}
+/* App defaults (T4): serif page titles at step-3, plain paragraphs, inherited links. */
+html[data-theme="editorial"] h1{font:400 var(--step-3)/1.1 var(--serif);letter-spacing:-.02em;margin:0}
+html[data-theme="editorial"] h2{font:500 var(--step-1)/1.3 var(--sans);letter-spacing:-.01em;margin:0}
+html[data-theme="editorial"] h3{font:500 var(--step-0)/1.35 var(--sans);margin:0}
+html[data-theme="editorial"] h4{font:500 var(--step--1)/1.35 var(--sans);margin:0}
+html[data-theme="editorial"] p{margin:0}
+/* Public display rules (phase 2), scoped to PublicShell's .editorial root (E3). */
+html[data-theme="editorial"] .editorial h1{font:400 var(--step-5)/1 var(--serif);letter-spacing:-.02em;margin:0}
+html[data-theme="editorial"] .editorial h2{font:400 var(--step-4)/1.05 var(--serif);letter-spacing:-.015em;margin:0}
+html[data-theme="editorial"] .editorial h3{font:500 var(--step-2)/1.25 var(--sans);letter-spacing:-.01em;margin:0}
+html[data-theme="editorial"] .editorial h4{font:500 var(--step-1)/1.35 var(--sans);margin:0}
+html[data-theme="editorial"] .editorial p{margin:0;color:var(--ink-2);max-width:var(--measure)}
+
+html[data-theme="editorial"] .eyebrow{font:500 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+html[data-theme="editorial"] .caption{font:400 var(--step--1)/1.5 var(--sans);color:var(--ink-3)}
+html[data-theme="editorial"] .mono{font-family:var(--mono);font-size:.9em}
+
+html[data-theme="editorial"] a{color:inherit;text-decoration:none;text-underline-offset:3px;text-decoration-thickness:1px}
+html[data-theme="editorial"] .editorial a{color:var(--ink-1)}
+html[data-theme="editorial"] .editorial a:hover{color:var(--ed-accent);text-decoration:underline}
+/* Content links inside the app's main pane (G15.3): accent, hover underline, visited colour. */
+html[data-theme="editorial"] main .content a{color:var(--ed-accent)}
+html[data-theme="editorial"] main .content a:hover{text-decoration:underline}
+html[data-theme="editorial"] main .content a:visited{color:var(--link-visited)}
+html[data-theme="editorial"] main .content a.btn,html[data-theme="editorial"] main .content a.navitem,html[data-theme="editorial"] main .content a.stamp{color:inherit}
+
+html[data-theme="editorial"] .rule{height:1px;background:var(--rule);border:0;margin:0}
+
+html[data-theme="editorial"] .wrap{max-width:var(--wide);margin:0 auto;padding:0 var(--s6)}
+html[data-theme="editorial"] .band{padding:var(--s9) 0}
+
+/* ---- ui.css: buttons ---- */
+html[data-theme="editorial"] .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:var(--r-md);font:500 var(--step--1)/1 var(--sans);cursor:pointer;transition:background 140ms var(--ease),border-color 140ms var(--ease),color 140ms var(--ease);text-decoration:none}
+html[data-theme="editorial"] .btn-ink{background:var(--ink-1);color:var(--ink-on);border:1px solid var(--ink-1);padding:11px 18px}
+html[data-theme="editorial"] .btn-ink:hover{background:var(--ink-0);color:var(--ink-on);text-decoration:none}
+html[data-theme="editorial"] .btn-line{background:transparent;color:var(--ink-1);border:1px solid var(--rule-strong);padding:11px 18px}
+html[data-theme="editorial"] .btn-line:hover{border-color:var(--ink-1);color:var(--ink-1);text-decoration:none}
+html[data-theme="editorial"] .btn-accent{background:var(--ed-accent);color:var(--ink-on);border:1px solid var(--ed-accent);padding:11px 18px}
+html[data-theme="editorial"] .btn-accent:hover{background:var(--ed-accent-hover);color:var(--ink-on);text-decoration:none}
+html[data-theme="editorial"] .btn-sm{padding:7px 13px}
+html[data-theme="editorial"] .btn-lg{padding:13px 22px;font-size:var(--step-0)}
+html[data-theme="editorial"] .btn-block{width:100%}
+
+/* ---- ui.css: brand atoms ---- */
+html[data-theme="editorial"] .wordmark{font:400 var(--step-1)/1 var(--serif);letter-spacing:-.02em;color:var(--ink-1)}
+html[data-theme="editorial"] .wordmark i{font-style:normal;font-family:var(--mono);font-size:12px;color:var(--ink-3);letter-spacing:0}
+html[data-theme="editorial"] .mark{width:24px;height:24px;border-radius:6px;background:var(--ink-1);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+html[data-theme="editorial"] .navlink{font:450 var(--step--1)/1 var(--sans);color:var(--ink-2);white-space:nowrap}
+html[data-theme="editorial"] .navlink:hover{color:var(--ink-1)}
+html[data-theme="editorial"] .tile{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-lg)}
+html[data-theme="editorial"] .integration{display:inline-flex;align-items:center;gap:8px;font:450 var(--step--1)/1 var(--sans);color:var(--ink-2);padding:8px 14px;border:1px solid var(--rule);border-radius:var(--r-pill);background:var(--surface)}
+html[data-theme="editorial"] .glyph{width:16px;height:16px;border-radius:3px;flex-shrink:0}
+html[data-theme="editorial"] .mono-node{font:500 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);padding:5px 9px;border:1px solid var(--rule);border-radius:var(--r-sm);background:var(--surface)}
+
+/* ---- ui.css: forms ---- */
+html[data-theme="editorial"] .field{display:flex;flex-direction:column;gap:7px}
+html[data-theme="editorial"] .label{font:500 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+html[data-theme="editorial"] .input{width:100%;padding:11px 13px;background:var(--surface);border:1px solid var(--rule-strong);border-radius:var(--r-md);font:400 var(--step-0)/1.4 var(--sans);color:var(--ink-1)}
+html[data-theme="editorial"] .input::placeholder{color:var(--ink-3)}
+html[data-theme="editorial"] .input:focus{outline:none;border-color:var(--ed-accent);box-shadow:0 0 0 3px var(--ed-accent-tint)}
+
+/* ---- ui.css: status ---- */
+html[data-theme="editorial"] .stamp{display:inline-flex;align-items:center;gap:6px;font:500 10px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;padding:5px 9px;border-radius:var(--r-sm);border:1px solid;white-space:nowrap;flex-shrink:0}
+html[data-theme="editorial"] .stamp-steady{color:var(--steady);background:var(--steady-tint);border-color:var(--steady-rule)}
+html[data-theme="editorial"] .stamp-caution{color:var(--caution);background:var(--caution-tint);border-color:var(--caution-rule)}
+html[data-theme="editorial"] .stamp-drift{color:var(--drift);background:var(--drift-tint);border-color:var(--drift-rule)}
+html[data-theme="editorial"] .stamp-accent{color:var(--ed-accent);background:var(--ed-accent-tint);border-color:var(--ed-accent-rule)}
+html[data-theme="editorial"] .stamp-quiet{color:var(--ink-3);background:var(--surface);border-color:var(--rule)}
+html[data-theme="editorial"] .dot{width:6px;height:6px;border-radius:99px;flex-shrink:0}
+
+/* ---- ui.css: progress ---- */
+html[data-theme="editorial"] .bar{height:4px;background:var(--rule);border-radius:99px;overflow:hidden}
+html[data-theme="editorial"] .bar>i{display:block;height:100%;border-radius:99px;background:var(--ed-accent)}
+html[data-theme="editorial"] .bar>i.steady{background:var(--steady)}
+html[data-theme="editorial"] .bar>i.caution{background:var(--caution)}
+html[data-theme="editorial"] .bar>i.drift{background:var(--drift)}
+
+/* ---- ui.css: app chrome ---- */
+html[data-theme="editorial"] .app{display:grid;grid-template-columns:216px 1fr;height:100%;background:var(--paper);overflow:hidden}
+html[data-theme="editorial"] .side{background:var(--paper-2);border-right:1px solid var(--rule);display:flex;flex-direction:column;padding:14px 12px;gap:2px}
+html[data-theme="editorial"] .side > nav{border-bottom:1px solid var(--rule)}
+html[data-theme="editorial"] .sidegroup{font:500 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);padding:14px 8px 7px}
+html[data-theme="editorial"] .navitem{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:var(--r-sm);font:450 var(--step--1)/1 var(--sans);color:var(--ink-2);cursor:pointer;transition:background 120ms var(--ease)}
+html[data-theme="editorial"] .navitem:hover{background:var(--hover-paper);color:var(--ink-1);text-decoration:none}
+html[data-theme="editorial"] .navitem.on{background:var(--surface);color:var(--ink-1);box-shadow:var(--lift-1);font-weight:500}
+html[data-theme="editorial"] .navitem .ni{width:16px;height:16px;flex-shrink:0;opacity:.72}
+html[data-theme="editorial"] .navitem.on .ni{opacity:1;color:var(--ed-accent)}
+html[data-theme="editorial"] .topbar{height:56px;border-bottom:1px solid var(--rule);display:flex;align-items:center;gap:14px;padding:0 22px;background:rgba(251,250,248,.9);flex-shrink:0}
+html[data-theme="editorial"] .crumb{font:450 var(--step--1)/1 var(--sans);color:var(--ink-3)}
+html[data-theme="editorial"] .main{display:flex;flex-direction:column;min-width:0;overflow:hidden}
+html[data-theme="editorial"] .body{flex:1;overflow:auto;padding:24px 22px}
+html[data-theme="editorial"] .card{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-lg)}
+html[data-theme="editorial"] .cardhead{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--rule)}
+html[data-theme="editorial"] .cardtitle{font:500 var(--step-0)/1 var(--sans);color:var(--ink-1)}
+html[data-theme="editorial"] .kpi{background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-lg);padding:15px 16px}
+html[data-theme="editorial"] .kpi .k{font:500 10px/1 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--ink-3)}
+html[data-theme="editorial"] .kpi .v{font:400 var(--step-3)/1 var(--serif);letter-spacing:-.02em;color:var(--ink-1);margin-top:9px}
+html[data-theme="editorial"] .row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--rule)}
+html[data-theme="editorial"] .row:hover{background:var(--surface-in)}
+html[data-theme="editorial"] .avatar{width:24px;height:24px;border-radius:99px;background:var(--ed-accent-tint);color:var(--ed-accent);border:1px solid var(--ed-accent-rule);font:500 10px/1 var(--sans);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+
+/* ---- design doc private style block ---- */
+html[data-theme="editorial"] .marquee{overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+html[data-theme="editorial"] .marquee-track{display:flex;gap:10px;width:max-content;animation:drift-left 64s linear infinite}
+html[data-theme="editorial"] .marquee-track.rev{animation-direction:reverse;animation-duration:78s}
+html[data-theme="editorial"] .marquee:hover .marquee-track{animation-play-state:paused}
+html[data-theme="editorial"] .swpill{padding:6px 11px;border-radius:var(--r-sm);border:1px solid transparent;font:450 12px/1 var(--sans);color:var(--ink-3);cursor:pointer;white-space:nowrap;background:transparent}
+html[data-theme="editorial"] .swpill:hover{color:var(--ink-1);background:var(--hover-paper)}
+html[data-theme="editorial"] .swpill[data-on="1"]{background:var(--ink-1);border-color:var(--ink-1);color:var(--ink-on)}
+html[data-theme="editorial"] .navitem[data-on="1"]{background:var(--surface);color:var(--ink-1);box-shadow:var(--lift-1);font-weight:500}
+html[data-theme="editorial"] .navitem[data-on="1"] .ni{opacity:1;color:var(--ed-accent)}
+html[data-theme="editorial"] .seg{display:flex;gap:2px;padding:2px;border:1px solid var(--rule);border-radius:var(--r-sm);background:var(--paper-2)}
+html[data-theme="editorial"] .seg > *{appearance:none;border:0;background:transparent;font-family:var(--sans);padding:5px 11px;border-radius:3px;font:450 12px/1 var(--sans);color:var(--ink-3);cursor:pointer;white-space:nowrap}
+html[data-theme="editorial"] .seg > .sel{background:var(--surface);color:var(--ink-1);box-shadow:var(--lift-1);font-weight:500}
+html[data-theme="editorial"] .th{font:500 10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);padding:10px 16px;background:var(--paper-2);border-bottom:1px solid var(--rule)}
+html[data-theme="editorial"] .gantt{position:relative;height:26px;background:var(--surface-in);border-radius:var(--r-sm);overflow:hidden}
+html[data-theme="editorial"] .gantt i{position:absolute;top:5px;height:16px;border-radius:3px;display:block}
+html[data-theme="editorial"] .usecase{display:grid;grid-template-columns:22px 1fr;gap:14px;padding:18px 0;border-top:1px solid var(--rule)}
+html[data-theme="editorial"] .usecase:last-child{border-bottom:1px solid var(--rule)}
+html[data-theme="editorial"] .usecase:hover .uc-t{color:var(--ed-accent)}
+html[data-theme="editorial"] .qcard{display:flex;align-items:center;gap:10px;padding:10px 16px 10px 12px;background:var(--surface);border:1px solid var(--rule);border-radius:var(--r-pill);white-space:nowrap;box-shadow:var(--lift-1)}
+html[data-theme="editorial"] .qcard b{font:500 var(--step--1)/1 var(--sans);color:var(--ink-1)}
+html[data-theme="editorial"] .qcard span{font:400 var(--step--1)/1 var(--sans);color:var(--ink-3)}
+html[data-theme="editorial"] .bub{max-width:78%;padding:12px 15px;border-radius:var(--r-lg);font:400 var(--step-0)/1.55 var(--sans)}
+html[data-theme="editorial"] .bub-pace{background:var(--surface);border:1px solid var(--rule);color:var(--ink-2);box-shadow:var(--lift-1)}
+html[data-theme="editorial"] .bub-me{background:var(--ink-1);color:var(--ink-on);margin-left:auto}
+html[data-theme="editorial"] .toolcard{display:flex;flex-direction:column;gap:11px;padding:13px 14px;border:1px solid var(--rule);border-radius:var(--r-md);background:var(--surface)}
+html[data-theme="editorial"] .toolcard.on{border-color:var(--ed-accent-rule);background:var(--ed-accent-tint)}
+html[data-theme="editorial"] .scope{display:flex;gap:2px;padding:2px;border:1px solid var(--rule);border-radius:var(--r-sm);background:var(--surface)}
+html[data-theme="editorial"] .scope > *{appearance:none;border:0;background:transparent;font-family:var(--sans);padding:3px 8px;border-radius:3px;font:500 9px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+html[data-theme="editorial"] .scope > .sel{background:var(--ed-accent-tint);color:var(--ed-accent);border:1px solid var(--ed-accent-rule)}
+html[data-theme="editorial"] .ins{display:flex;gap:13px;padding:14px 16px;border:1px solid var(--rule);border-left:2px solid var(--ink-4);border-radius:var(--r-md);background:var(--surface)}
+html[data-theme="editorial"] .ins.drift{border-left-color:var(--drift)}
+html[data-theme="editorial"] .ins.signal{border-left-color:var(--ed-accent)}
+html[data-theme="editorial"] .ins.win{border-left-color:var(--steady)}
+html[data-theme="editorial"] .objcard{border:1px solid var(--rule);border-radius:var(--r-lg);background:var(--surface);padding:16px}
+html[data-theme="editorial"] .setrow{display:grid;grid-template-columns:230px 1fr;gap:24px;padding:18px 0;border-top:1px solid var(--rule)}
+html[data-theme="editorial"] .mrow{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:var(--r-sm);font:450 13px/1 var(--sans);color:var(--ink-2);cursor:pointer}
+html[data-theme="editorial"] .mrow:hover{background:var(--paper-2);color:var(--ink-1)}
+html[data-theme="editorial"] .mrow svg{width:15px;height:15px;flex-shrink:0;opacity:.7}
+html[data-theme="editorial"] .convo{display:block;padding:12px 16px;border-bottom:1px solid var(--rule);cursor:pointer;border-left:2px solid transparent}
+html[data-theme="editorial"] .convo:hover{background:var(--hover-paper)}
+html[data-theme="editorial"] .convo[data-on="1"]{background:var(--surface);border-left-color:var(--ed-accent)}
+html[data-theme="editorial"] .toggle{width:36px;height:20px;border-radius:99px;position:relative;flex-shrink:0;cursor:pointer}
+html[data-theme="editorial"] .toggle i{position:absolute;top:3px;width:14px;height:14px;border-radius:99px;background:var(--surface)}
+html[data-theme="editorial"] .menu{animation:menu-in 150ms var(--ease)}
+html[data-theme="editorial"] .seg > [data-on="1"]{background:var(--surface);color:var(--ink-1);box-shadow:var(--lift-1);font-weight:500}
+html[data-theme="editorial"] .chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:var(--r-pill);border:1px solid var(--rule);background:var(--surface);font:450 12px/1 var(--sans);color:var(--ink-3);cursor:pointer}
+html[data-theme="editorial"] .chip:hover{border-color:var(--rule-strong);color:var(--ink-1)}
+html[data-theme="editorial"] .chip[data-on="1"]{background:var(--ink-1);border-color:var(--ink-1);color:var(--ink-on)}
+html[data-theme="editorial"] .chip b{font:500 10px/1 var(--mono);opacity:.75}
+html[data-theme="editorial"] .planrow{cursor:pointer;transition:background 120ms var(--ease)}
+html[data-theme="editorial"] .planrow:hover{background:var(--surface-in)}
+html[data-theme="editorial"] .krrow{cursor:pointer;transition:background 120ms var(--ease)}
+html[data-theme="editorial"] .krrow:hover{background:var(--ed-accent-tint)}
+html[data-theme="editorial"] .iconbtn{width:28px;height:28px;border-radius:var(--r-sm);border:1px solid var(--rule);background:var(--surface);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink-3);flex-shrink:0}
+html[data-theme="editorial"] .iconbtn:hover{border-color:var(--rule-strong);color:var(--ink-1)}
+html[data-theme="editorial"] .tree{border-left:1px solid var(--rule);padding-left:16px;margin-left:8px}
+html[data-theme="editorial"] .cite{font:500 10px/1 var(--mono);padding:3px 5px;border-radius:3px;border:1px solid var(--ed-accent-rule);background:var(--surface);color:var(--ed-accent)}
+html[data-theme="editorial"] .railblk{padding:16px 0;border-top:1px solid var(--rule)}
+html[data-theme="editorial"] .drawer{animation:drawer-in 240ms var(--ease)}
+
+/* ---- new vocabulary (T1 step 5) ---- */
+html[data-theme="editorial"] .alert-drift{padding:12px 14px;border:1px solid var(--drift-rule);background:var(--drift-tint);color:var(--drift);border-radius:var(--r-md);font:450 var(--step--1)/1.5 var(--sans)}
+html[data-theme="editorial"] .input[aria-invalid="true"]{border-color:var(--drift)}
+html[data-theme="editorial"] .btn{appearance:none;font-family:var(--sans)}
+html[data-theme="editorial"] .btn:disabled,html[data-theme="editorial"] [aria-busy="true"]{opacity:.55;cursor:not-allowed}
+html[data-theme="editorial"] .editorial main a:visited,html[data-theme="editorial"] .editorial footer a:visited{color:var(--link-visited)}
+html[data-theme="editorial"] *:focus-visible{outline:2px solid var(--ed-accent);outline-offset:2px;border-radius:var(--r-sm)}
+html[data-theme="editorial"] .input:focus-visible{outline:2px solid var(--ed-accent);outline-offset:2px;box-shadow:0 0 0 3px var(--ed-accent-tint)}
+html[data-theme="editorial"] .skip-link{position:absolute;left:-9999px;top:8px;z-index:100;padding:10px 14px;background:var(--ink-1);color:var(--ink-on);border-radius:var(--r-md)}
+html[data-theme="editorial"] .skip-link:focus{left:8px}
+html[data-theme="editorial"] #how,html[data-theme="editorial"] #drift,html[data-theme="editorial"] #pace,html[data-theme="editorial"] #teams{scroll-margin-top:76px}
+@media (pointer: coarse){
+  html[data-theme="editorial"] .btn-sm,html[data-theme="editorial"] .navitem,html[data-theme="editorial"] .iconbtn,html[data-theme="editorial"] .seg > *,html[data-theme="editorial"] .rowaction,html[data-theme="editorial"] .wsrow{min-height:44px}
+  html[data-theme="editorial"] .gantt > button{min-height:44px;margin-block:-9px}
+  html[data-theme="editorial"] .gantt-bar{min-height:44px;margin-block:-10px}
+  html[data-theme="editorial"] .navlink,html[data-theme="editorial"] .utility-link{padding-block:12px}
+}
+@media (max-width: 767px){
+  html[data-theme="editorial"] .editorial .display{font-size:clamp(2.5rem, 9vw, 5.25rem)}
+  html[data-theme="editorial"] .editorial h2{font-size:clamp(1.75rem, 6vw, 2.75rem)}
+  html[data-theme="editorial"] .wrap{padding:0 20px}
+}
+@media (prefers-reduced-motion: reduce){
+  html[data-theme="editorial"] .marquee-track,html[data-theme="editorial"] .menu{animation:none !important}
+  html[data-theme="editorial"]{scroll-behavior:auto}
+}
+
+/* ---- phase 3 app vocabulary (G7) ---- */
+html[data-theme="editorial"] .kpi .u{font:400 var(--step-0)/1 var(--serif);color:var(--ink-3);margin-left:2px}
+html[data-theme="editorial"] .wsrow{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px;padding:4px 9px;border-radius:var(--r-sm);font:450 var(--step--1)/1 var(--sans);color:var(--ink-2);cursor:pointer}
+html[data-theme="editorial"] .wsrow:hover{background:var(--hover-paper)}
+html[data-theme="editorial"] .nudge{display:block;padding:12px 14px;background:var(--ed-accent-tint);border:1px solid var(--ed-accent-rule);border-radius:var(--r-md);color:var(--ink-1);flex-shrink:0}
+html[data-theme="editorial"] .nudge .body{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;padding:0;margin:6px 0 8px;font:400 var(--step--1)/1.5 var(--sans);color:var(--ink-2)}
+html[data-theme="editorial"] .nudge a{color:var(--ed-accent);font:500 var(--step--1)/1 var(--sans)}
+html[data-theme="editorial"] .rulehead{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:24px 0 12px}
+html[data-theme="editorial"] .rulehead h2{font:500 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+html[data-theme="editorial"] .rulehead::after{content:"";flex:1;height:1px;background:var(--rule)}
+html[data-theme="editorial"] .rulehead .actions{display:flex;gap:8px;order:3}
+html[data-theme="editorial"] .tbl{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--rule-strong) transparent}
+html[data-theme="editorial"] .tbl-sticky{position:relative}
+html[data-theme="editorial"] .tbl-sticky > table th:first-child,html[data-theme="editorial"] .tbl-sticky > table td:first-child,html[data-theme="editorial"] .tbl-sticky .lane-label{position:sticky;left:0;background:var(--paper);z-index:1}
+html[data-theme="editorial"] .fab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:56px;height:56px;border-radius:999px;background:var(--ink-1);color:var(--ink-on);border:0;display:inline-flex;align-items:center;justify-content:center;box-shadow:var(--lift-2);cursor:pointer;z-index:50;animation:pace-fab-heartbeat 2.6s ease-in-out infinite}
+html[data-theme="editorial"] .fab[data-pulsing="1"]{animation:pace-fab-heartbeat 2.6s ease-in-out infinite,pace-fab-pulse 1200ms ease-out 1}
+html[data-theme="editorial"] .fab .dot{position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:999px;background:var(--drift);border:2px solid var(--paper)}
+html[data-theme="editorial"] .scrim{position:fixed;inset:0;background:rgba(28,26,23,.4);z-index:40;animation:scrim-in 200ms var(--ease)}
+html[data-theme="editorial"] .pacecard{padding:16px 18px;background:var(--ed-accent-tint);border-left:2px solid var(--ed-accent);border-radius:var(--r-md);color:var(--ink-1)}
+html[data-theme="editorial"] .pacecard .eyebrow{color:var(--ed-accent)}
+/* phase 3 shared states (T11, T14) */
+html[data-theme="editorial"] .skel{background:var(--paper-2);border-radius:var(--r-sm)}
+html[data-theme="editorial"] [data-animate="1"]{animation:bar-grow .5s var(--ease);transform-origin:left}
+@media (prefers-reduced-motion: reduce){
+  html[data-theme="editorial"] [data-animate="1"]{animation:none}
+}
+@media (prefers-reduced-motion: reduce){
+  html[data-theme="editorial"] .fab,html[data-theme="editorial"] .fab[data-pulsing="1"]{animation:none}
+}
+
+/* T18 (Settings, spec 6.11, 6b): .setrow is a fixed 230px/1fr grid with no
+   built-in responsive behaviour, and the spec requires it to stack to one
+   column below 768. Appended per controller ruling R2 (append-only, record
+   why): this is a shared class used by several already-shipped screens, so
+   the rule belongs with its base definition, not duplicated as an inline
+   style in every caller. */
+@media (max-width: 767px){
+  html[data-theme="editorial"] .setrow{grid-template-columns:1fr}
+}
+
+/* Task 19 (screenshot pass, G14 "nothing invisible"): the T4/G15.3 rule at
+   line 137 sets `main .content a.btn{color:inherit}` so button-styled
+   anchors stay exempt from the content-link accent/visited colour. But
+   `a.btn` there has equal-or-higher specificity than `.btn-ink`/`.btn-line`/
+   `.btn-accent` alone, so `color:inherit` wins over each variant's own
+   colour and the inherited ink text lands on the ink-1 `.btn-ink` fill -
+   invisible text (found via a real render:
+   DriftFindingPriorityCard's "View initiative" link on /drift-radar).
+   Appended, not edited in place, per the append-only rule; matches line
+   137's selector shape so it wins on source order at equal specificity. */
+html[data-theme="editorial"] main .content a.btn-ink,
+html[data-theme="editorial"] main .content a.btn-ink:hover{color:var(--ink-on)}
+html[data-theme="editorial"] main .content a.btn-line,
+html[data-theme="editorial"] main .content a.btn-line:hover{color:var(--ink-1)}
+html[data-theme="editorial"] main .content a.btn-accent,
+html[data-theme="editorial"] main .content a.btn-accent:hover{color:var(--ink-on)}
+
+/* Sohaib's 1360 walk, 2026-09-06 (same class as Task 19 above, other shell):
+   inside the public shell `.editorial a{color:var(--ink-1)}` (line 131),
+   `.editorial a:hover` (132, accent + underline) and `.editorial main
+   a:visited` (280, link-visited) all outweigh `.btn-ink` / `.btn-line` /
+   `.btn-accent`, so every "Request access" on the home page drew ink text on
+   the ink fill: invisible. The pseudo-class variants sit at 0,4,2 so they
+   also beat the 0,3,3 visited rule. The final `}` closes
+   the @layer editorial block. */
+html[data-theme="editorial"] .editorial a.btn,
+html[data-theme="editorial"] .editorial a.btn:hover,
+html[data-theme="editorial"] .editorial a.btn:visited{text-decoration:none}
+html[data-theme="editorial"] .editorial a.btn-ink,
+html[data-theme="editorial"] .editorial a.btn-ink:hover,
+html[data-theme="editorial"] .editorial a.btn-ink:visited{color:var(--ink-on)}
+html[data-theme="editorial"] .editorial a.btn-accent,
+html[data-theme="editorial"] .editorial a.btn-accent:hover,
+html[data-theme="editorial"] .editorial a.btn-accent:visited{color:var(--ink-on)}
+html[data-theme="editorial"] .editorial a.btn-line,
+html[data-theme="editorial"] .editorial a.btn-line:hover,
+html[data-theme="editorial"] .editorial a.btn-line:visited{color:var(--ink-1)}
+/* CitationChip tones: the default .cite is the accent; data-tone swaps the
+   pair so a drift citation reads red, a KR amber, an on-track one green. */
+html[data-theme="editorial"] .cite[data-tone="red"]{color:var(--drift);border-color:var(--drift-rule)}
+html[data-theme="editorial"] .cite[data-tone="amber"]{color:var(--caution);border-color:var(--caution-rule)}
+html[data-theme="editorial"] .cite[data-tone="green"]{color:var(--steady);border-color:var(--steady-rule)}
+html[data-theme="editorial"] .cite[data-tone="neutral"]{color:var(--ink-3);border-color:var(--rule)}
+html[data-theme="editorial"] a.cite,
+html[data-theme="editorial"] button.cite{display:inline-flex;align-items:center;cursor:pointer;text-decoration:none}
+html[data-theme="editorial"] a.cite:hover,
+html[data-theme="editorial"] button.cite:hover{border-color:var(--rule-strong)}
+}

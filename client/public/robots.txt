@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /dashboard
+Disallow: /pace
+Disallow: /settings
+Disallow: /onboarding
+Disallow: /system-admin
+Disallow: /shared-report
+Sitemap: https://execution.so/sitemap.xml
