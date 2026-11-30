@@ -60,7 +60,7 @@ export function RoadmapUndatedSection({
       >
         <span
           style={{
-            font: '600 10.5px/1 "JetBrains Mono", monospace',
+            font: '600 10.5px/1 var(--mono)',
             letterSpacing: "0.1em",
             textTransform: "uppercase",
             color: tokens.fg[4],
@@ -231,7 +231,7 @@ function UndatedInitiativeRow({
         >
           <h3
             style={{
-              font: '500 13px/1.2 Inter, system-ui, sans-serif',
+              font: '500 13px/1.2 var(--sans)',
               color: tokens.fg[1],
               margin: 0,
               whiteSpace: "nowrap",
@@ -253,7 +253,7 @@ function UndatedInitiativeRow({
                       : "neutral"
               }
               dot
-              style={{ padding: "2px 6px", font: '500 9.5px/1 Inter' }}
+              style={{ padding: "2px 6px", font: '500 9.5px/1 var(--sans)' }}
             >
               {statusLabel}
             </Pill>
@@ -283,7 +283,7 @@ function UndatedInitiativeRow({
           </div>
           <span
             style={{
-              font: '500 11px/1 "JetBrains Mono", monospace',
+              font: '500 11px/1 var(--mono)',
               color: tokens.fg[4],
               width: 32,
               textAlign: "right",
@@ -405,7 +405,7 @@ function ScheduleButton({
         borderRadius: 7,
         background: tokens.bg.elevated,
         border: `1px solid ${tokens.border.default}`,
-        font: '500 11.5px/1 Inter, system-ui, sans-serif',
+        font: '500 11.5px/1 var(--sans)',
         color: isDisabled ? tokens.fg[4] : tokens.fg[3],
         cursor: isDisabled ? "default" : "pointer",
         opacity: isDisabled ? 0.55 : 1,
@@ -457,7 +457,7 @@ function ScheduleButton({
         <div style={{ padding: "12px 12px 0 12px" }}>
           <span
             style={{
-              font: '600 10.5px/1 "JetBrains Mono", monospace',
+              font: '600 10.5px/1 var(--mono)',
               letterSpacing: "0.08em",
               textTransform: "uppercase",
               color: tokens.fg[4],
@@ -469,7 +469,7 @@ function ScheduleButton({
             <span
               style={{
                 marginLeft: 10,
-                font: '500 11px/1 Inter, system-ui, sans-serif',
+                font: '500 11px/1 var(--sans)',
                 color: tokens.accent.violetLight,
               }}
             >
@@ -502,7 +502,7 @@ function ScheduleButton({
               borderRadius: 7,
               background: "transparent",
               border: `1px solid ${tokens.border.default}`,
-              font: '500 12px/1 Inter, system-ui, sans-serif',
+              font: '500 12px/1 var(--sans)',
               color: tokens.fg[3],
               cursor: "pointer",
             }}
@@ -520,7 +520,7 @@ function ScheduleButton({
                 ? tokens.accent.violet
                 : tokens.status.tonalBorder.violet,
               border: `1px solid ${tokens.accent.violet}`,
-              font: '600 12px/1 Inter, system-ui, sans-serif',
+              font: '600 12px/1 var(--sans)',
               color: canSave && !isScheduling ? tokens.bg.canvas : tokens.fg.muted,
               cursor: canSave && !isScheduling ? "pointer" : "default",
               transition: "background 120ms ease",

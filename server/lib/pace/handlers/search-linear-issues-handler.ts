@@ -9,6 +9,7 @@ export interface SearchLinearIssuesInput {
     state?: string;
     assigneeId?: string;
     updatedSince?: string;
+    projectName?: string;
   };
   query?: string;
   limit?: number;
@@ -20,6 +21,7 @@ export interface LinearIssueRow {
   title: string;
   state: string;
   assigneeName: string | null;
+  projectName: string | null;
   priority: number | null;
   updatedAt: string;
   url: string;
@@ -30,19 +32,31 @@ export type SearchLinearIssuesOutput = ReadToolResult<LinearIssueRow[]>;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 
-const QUERY = `
-  query Search($filter: IssueFilter, $query: String, $first: Int) {
-    issues(filter: $filter, query: $query, first: $first) {
+const NODES = `
       nodes {
         id
         identifier
         title
         state { name }
         assignee { name }
+        project { name }
         priority
         updatedAt
         url
-      }
+      }`;
+
+// Linear's `issues` field takes no text argument (sending `query` is a 400 on
+// every call); text search is its own field, `searchIssues(term:)`. The list
+// is most recently updated first; Linear's default is creation order.
+const LIST_QUERY = `
+  query List($filter: IssueFilter, $first: Int) {
+    issues(filter: $filter, first: $first, orderBy: updatedAt) {${NODES}
+    }
+  }
+`;
+const SEARCH_QUERY = `
+  query Search($filter: IssueFilter, $term: String!, $first: Int) {
+    searchIssues(filter: $filter, term: $term, first: $first) {${NODES}
     }
   }
 `;
@@ -69,10 +83,9 @@ export async function searchLinearIssues(
       return { status: "unavailable", reason: "Reconnect Linear on /integrations to refresh credentials." };
     }
 
-    const variables: any = {
-      query: input.query ?? null,
-      first: limit,
-    };
+    const term = input.query?.trim();
+    const variables: any = { first: limit };
+    if (term) variables.term = term;
 
     if (input.filter) {
       const f: any = {};
@@ -80,6 +93,8 @@ export async function searchLinearIssues(
       if (input.filter.state) f.state = { type: { eq: input.filter.state } };
       if (input.filter.assigneeId) f.assignee = { id: { eq: input.filter.assigneeId } };
       if (input.filter.updatedSince) f.updatedAt = { gte: input.filter.updatedSince };
+      const projectName = input.filter.projectName?.trim();
+      if (projectName) f.project = { name: { containsIgnoreCase: projectName } };
       if (Object.keys(f).length > 0) variables.filter = f;
     }
 
@@ -92,7 +107,7 @@ export async function searchLinearIssues(
         Authorization: `Bearer ${creds.access_token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ query: QUERY, variables }),
+      body: JSON.stringify({ query: term ? SEARCH_QUERY : LIST_QUERY, variables }),
     });
 
     let body: any = {};
@@ -101,19 +116,22 @@ export async function searchLinearIssues(
     } catch {
       // Plain-text or empty body — keep body = {}
     }
+    // Body errors first: Linear sends GraphQL validation, auth and rate-limit
+    // errors with a non-200 status, and the reason lives only in the body.
+    const json = linearBodyOk(body) as { data?: { issues?: { nodes: any[] }; searchIssues?: { nodes: any[] } } };
     if (!res.ok) {
       console.error(`[Pace] Linear search HTTP ${res.status}`);
       return { status: "unavailable", reason: `Linear API returned ${res.status}.` };
     }
-    const json = linearBodyOk(body) as { data?: { issues?: { nodes: any[] } } };
 
-    const nodes = json.data?.issues?.nodes ?? [];
+    const nodes = (term ? json.data?.searchIssues?.nodes : json.data?.issues?.nodes) ?? [];
     const data: LinearIssueRow[] = nodes.map((i: any) => ({
       id: i.id,
       identifier: i.identifier,
       title: i.title,
       state: i.state?.name ?? "Unknown",
       assigneeName: i.assignee?.name ?? null,
+      projectName: i.project?.name ?? null,
       priority: typeof i.priority === "number" ? i.priority : null,
       updatedAt: i.updatedAt ?? "",
       url: i.url ?? "",

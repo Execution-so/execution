@@ -3,7 +3,8 @@ export type SurfaceSlug = (typeof SURFACE_SLUGS)[number];
 
 type RoutePattern =
   | { kind: "exact"; path: string }
-  | { kind: "prefix-id"; basePath: string }; // matches `/<basePath>` AND `/<basePath>/:id`
+  | { kind: "prefix-id"; basePath: string } // matches `/<basePath>` AND `/<basePath>/:id`
+  | { kind: "detail-id"; basePath: string }; // matches `/<basePath>/:id` only
 
 export type SurfaceConfig = {
   slug: SurfaceSlug;
@@ -34,7 +35,8 @@ export const SURFACE_CONFIGS: ReadonlyArray<SurfaceConfig> = [
   },
   {
     slug: "roadmap",
-    routePatterns: [{ kind: "exact", path: "/roadmap" }],
+    // The tips point at bars, which only a saved roadmap has; /roadmap is the list.
+    routePatterns: [{ kind: "detail-id", basePath: "/roadmap" }],
     anchor: "roadmap-header",
     placement: "below",
     title: "Your KRs over time.",

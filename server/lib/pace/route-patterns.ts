@@ -5,7 +5,7 @@
  * convention on a plan detail page (PR #19 convention). The resolver handles
  * KR detection inline by inspecting the search string after a plan match.
  */
-export type FocusKind = "plan" | "initiative" | "room";
+export type FocusKind = "plan" | "initiative" | "room" | "roadmap";
 
 export interface RoutePatternEntry {
   pattern: RegExp;
@@ -16,6 +16,7 @@ export interface RoutePatternEntry {
 export const ROUTE_PATTERNS: ReadonlyArray<RoutePatternEntry> = [
   { pattern: /^\/plans\/([^/?#]+)$/, kind: "plan", idGroup: 1 },
   { pattern: /^\/initiatives\/([^/?#]+)$/, kind: "initiative", idGroup: 1 },
+  { pattern: /^\/roadmap\/([^/?#]+)$/, kind: "roadmap", idGroup: 1 },
   { pattern: /^\/strategy-rooms\/([^/?#]+)$/, kind: "room", idGroup: 1 },
 ];
 

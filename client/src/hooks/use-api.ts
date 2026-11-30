@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, dataQueryFn } from "@/lib/queryClient";
 import type { InitiativeStatusEnum } from "@/lib/initiative-status-tone";
+import type { InitiativeStatus } from "@/components/roadmap/board-columns";
 
 // Types
 export interface Workspace {
@@ -24,6 +25,11 @@ export interface Team {
   isDefault: boolean;
   orderIndex: number;
   memberCount?: number;
+  /** Null until the team's first task sets it. */
+  taskKey?: string | null;
+  /** Null means cycles are off. */
+  cycleWeeks?: number | null;
+  cycleStartDay?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -518,7 +524,7 @@ export function useKrInitiatives(workspaceId: string | null, keyResultId: string
 export function useCreateInitiative(workspaceId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (data: { title: string; description?: string; startDate: string; endDate: string; keyResultIds: string[]; priority?: string; status?: string; teamId?: string; assigneeIds?: string[] }) => {
+    mutationFn: async (data: { title: string; description?: string; startDate: string; endDate: string; keyResultIds: string[]; priority?: string; status?: string; teamId?: string; ownerId?: string; assigneeIds?: string[] }) => {
       const res = await apiRequest("POST", `/api/workspaces/${workspaceId}/initiatives`, data);
       return (await res.json()).data;
     },
@@ -532,8 +538,8 @@ export function useCreateInitiative(workspaceId: string) {
 export function useUpdateInitiative(workspaceId: string, initiativeId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    // The PATCH takes weight as a number; reads return it as a string.
-    mutationFn: async (data: Partial<Omit<Initiative, "weight">> & { weight?: number }) => {
+    // The PATCH takes weight as a number; reads return it as a string. keyResultId swaps the Key Result in one step.
+    mutationFn: async (data: Partial<Omit<Initiative, "weight">> & { weight?: number; keyResultId?: string }) => {
       const res = await apiRequest("PATCH", `/api/workspaces/${workspaceId}/initiatives/${initiativeId}`, data);
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -563,7 +569,43 @@ export function useUpdateInitiative(workspaceId: string, initiativeId: string) {
  * Cache key shape mirrors `useRoadmapData`: a 2-element tuple of
  * [urlString, teamId | "all"] - the same key the roadmap query uses.
  */
-export function useRoadmapInitiativeDateUpdate(
+export type RoadmapMovePayload = {
+  startDate?: string;
+  endDate?: string;
+  status?: InitiativeStatus;
+  progressPercentage?: number;
+  keyResultId?: string;
+  teamId?: string;
+  ownerId?: string;
+};
+
+/**
+ * Patches one initiative in place, or moves it to the lane of `laneKrId` first.
+ * Only the lanes that change get a new reference (React.memo on the lanes).
+ * A target lane that is not in the cache leaves the initiative where it is.
+ */
+function placeInitiative(
+  lanes: RoadmapSwimLane[],
+  initiativeId: string,
+  patch: Record<string, unknown>,
+  laneKrId?: string,
+): RoadmapSwimLane[] {
+  const from = lanes.find((l) => l.initiatives.some((i) => i.id === initiativeId));
+  const to = laneKrId ? lanes.find((l) => l.keyResult?.id === laneKrId) : undefined;
+  if (!from) return lanes;
+  const target = to ?? from;
+  const moved = { ...from.initiatives.find((i) => i.id === initiativeId)!, ...patch } as Initiative;
+  return lanes.map((lane) => {
+    if (lane === from && lane === target) {
+      return { ...lane, initiatives: lane.initiatives.map((i) => (i.id === initiativeId ? moved : i)) };
+    }
+    if (lane === from) return { ...lane, initiatives: lane.initiatives.filter((i) => i.id !== initiativeId) };
+    if (lane === target) return { ...lane, initiatives: [...lane.initiatives, moved] };
+    return lane;
+  });
+}
+
+export function useRoadmapInitiativeMove(
   workspaceId: string,
   teamId: string | null | undefined,
 ) {
@@ -579,29 +621,47 @@ export function useRoadmapInitiativeDateUpdate(
       payload,
     }: {
       initiativeId: string;
-      payload: { startDate: string; endDate: string };
+      payload: RoadmapMovePayload;
+      /** Display only, never sent: the new owner's name for the optimistic row (M1). */
+      ownerName?: string | null;
     }) => {
-      const res = await apiRequest(
-        "PATCH",
-        `/api/workspaces/${workspaceId}/initiatives/${initiativeId}`,
-        payload,
-      );
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(
-          (body as { error?: string }).error ||
-            `Failed to update dates (${res.status})`,
-        );
+      let res: Response;
+      try {
+        res = await apiRequest("PATCH", `/api/workspaces/${workspaceId}/initiatives/${initiativeId}`, payload);
+      } catch (e) {
+        // apiRequest throws "403: message"; expose the code as `status` and the server's reason as the message (M3).
+        const m = /^(\d{3}):\s*([\s\S]*)$/.exec((e as Error).message);
+        throw m ? Object.assign(new Error(m[2]), { status: Number(m[1]) }) : e;
       }
       return (await res.json()).data;
     },
 
-    onMutate: async ({ initiativeId, payload }) => {
+    onMutate: async ({ initiativeId, payload, ownerName }) => {
+      // A refetch this cancels (say an earlier row move's R11 refetch) runs again once this move settles (M2).
+      const state = queryClient.getQueryState(cacheKey);
+      const refetchCancelled = state?.fetchStatus === "fetching" || !!state?.isInvalidated;
       // Cancel in-flight refetches so they don't overwrite the optimistic update.
       await queryClient.cancelQueries({ queryKey: cacheKey });
 
-      // Snapshot previous data for rollback.
-      const previous = queryClient.getQueryData<RoadmapData>(cacheKey);
+      // Per-initiative snapshot: a failed move restores only its own fields,
+      // so a second move that succeeded meanwhile is not undone.
+      const current = queryClient.getQueryData<RoadmapData>(cacheKey);
+      const existing =
+        current?.swimLanes.flatMap((l) => l.initiatives).find((i) => i.id === initiativeId) ??
+        current?.undatedInitiatives?.find((i) => i.id === initiativeId);
+      // Mirrors the server: completing sets progress to 100 unless the caller sent one.
+      const { progressPercentage, keyResultId, ...rest } = payload;
+      const patch: Record<string, unknown> = { ...rest };
+      if (ownerName !== undefined && payload.ownerId !== undefined) patch.ownerName = ownerName;
+      if (progressPercentage !== undefined) patch.progressPercentage = String(progressPercentage);
+      else if (payload.status === "completed" && existing && existing.status !== "completed") {
+        patch.progressPercentage = "100";
+      }
+      const fromLaneKrId = current?.swimLanes.find((l) => l.initiatives.some((i) => i.id === initiativeId))?.keyResult?.id;
+      const previous: Record<string, unknown> = {};
+      for (const k of Object.keys(patch)) {
+        previous[k] = (existing as Record<string, unknown> | undefined)?.[k];
+      }
 
       // Optimistically update the swim-lane initiative in place and remove it
       // from the undated tray if it is there (avoids tray-flicker until onSettled
@@ -615,28 +675,25 @@ export function useRoadmapInitiativeDateUpdate(
       // fresh object for all 25 lanes and force them all to re-render.
       queryClient.setQueryData<RoadmapData>(cacheKey, (old) => {
         if (!old) return old;
-        const newSwimLanes = old.swimLanes.map((lane) => {
-          if (!lane.initiatives.some((i) => i.id === initiativeId)) {
-            return lane;
-          }
-          return {
-            ...lane,
-            initiatives: lane.initiatives.map((i) =>
-              i.id === initiativeId ? { ...i, ...payload } : i,
-            ),
-          };
-        });
+        const next = placeInitiative(old.swimLanes, initiativeId, patch, keyResultId);
         return {
           ...old,
-          swimLanes: newSwimLanes,
+          swimLanes: next,
           undatedInitiatives: old.undatedInitiatives?.filter((i) => i.id !== initiativeId) ?? old.undatedInitiatives,
         };
       });
 
-      return { previous };
+      return { initiativeId, previous, fromLaneKrId, movedLane: keyResultId !== undefined, refetchCancelled };
     },
 
-    onSuccess: (response: { initiative?: Initiative }, { initiativeId }) => {
+    onSuccess: (response: { initiative?: Initiative }, { initiativeId, payload }) => {
+      // Names and lanes for a new row come from the server (R11); date and status moves skip it.
+      if (payload.keyResultId || payload.teamId || payload.ownerId) {
+        void queryClient.invalidateQueries({ queryKey: cacheKey });
+      }
+      // Same keys useUpdateInitiative refreshes; roadmap-data is reconciled below.
+      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/initiatives`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/initiatives/${initiativeId}`] });
       // Reconcile with the server's response - picks up any fields the server
       // may have changed (e.g., updatedAt). Surgical: only the lane containing
       // the moved initiative gets a new ref. We deliberately do NOT invalidate
@@ -673,13 +730,21 @@ export function useRoadmapInitiativeDateUpdate(
     },
 
     onError: (_err, _vars, ctx) => {
-      // Roll back to the snapshot if the mutation fails. Invalidate to refetch
-      // server truth, since we no longer invalidate on success and the local
-      // cache may have drifted from server state.
-      if (ctx?.previous !== undefined) {
-        queryClient.setQueryData(cacheKey, ctx.previous);
+      // Restore only this initiative's fields, then refetch server truth once.
+      if (ctx) {
+        queryClient.setQueryData<RoadmapData>(cacheKey, (old) =>
+          old && {
+            ...old,
+            swimLanes: placeInitiative(old.swimLanes, ctx.initiativeId, ctx.previous, ctx.movedLane ? ctx.fromLaneKrId : undefined),
+          },
+        );
       }
       queryClient.invalidateQueries({ queryKey: cacheKey });
+    },
+
+    onSettled: (_data, err, _vars, ctx) => {
+      // onError already refetches.
+      if (!err && ctx?.refetchCancelled) void queryClient.invalidateQueries({ queryKey: cacheKey });
     },
   });
 }
@@ -710,41 +775,11 @@ export function useAddInitiativeComment(workspaceId: string, initiativeId: strin
   });
 }
 
-// Initiative KR link hooks
-export function useLinkInitiativeKR(workspaceId: string, initiativeId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (keyResultId: string) => {
-      const res = await apiRequest("POST", `/api/workspaces/${workspaceId}/initiatives/${initiativeId}/link-kr/${keyResultId}`);
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/initiatives/${initiativeId}`] });
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/initiatives/roadmap-data`] });
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/initiatives`, "key-results"] });
-    },
-  });
-}
-
-export function useUnlinkInitiativeKR(workspaceId: string, initiativeId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (keyResultId: string) => {
-      const res = await apiRequest("DELETE", `/api/workspaces/${workspaceId}/initiatives/${initiativeId}/link-kr/${keyResultId}`);
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/initiatives/${initiativeId}`] });
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/initiatives/roadmap-data`] });
-      queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspaceId}/initiatives`, "key-results"] });
-    },
-  });
-}
-
 // Workspace Key Results hook (with objective context for dropdowns)
 export interface KeyResultWithContext extends KeyResult {
   objectiveTitle: string;
   objectiveId: string;
+  planId: string;
   planName: string;
 }
 
@@ -798,6 +833,7 @@ export interface RoadmapSwimLane {
   keyResult: KeyResult;
   objectiveTitle: string;
   objectiveId: string;
+  planId: string;
   planName: string;
   initiatives: Initiative[];
 }
@@ -1277,7 +1313,9 @@ export function useTeam(workspaceId: string | null, teamId: string | null) {
  * Used by useAssignableTeams to gate editors to their own teams.
  */
 export function useMyTeams(workspaceId: string | null) {
-  return useQuery<{ teams: Array<{ id: string; name: string; color: string | null; isDefault: boolean }> }>({
+  return useQuery<{
+    teams: Array<{ id: string; name: string; color: string | null; isDefault: boolean; role: TeamMember["role"]; isPrimaryTeam: boolean }>;
+  }>({
     queryKey: [`/api/workspaces/${workspaceId}/me/teams`],
     queryFn: dataQueryFn,
     enabled: !!workspaceId,

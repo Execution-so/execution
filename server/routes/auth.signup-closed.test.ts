@@ -130,7 +130,7 @@ describe("sign up while it is closed", () => {
 
   it("says so in the sign up options", async () => {
     const res = await request(app()).get("/api/auth/signup-options");
-    expect(res.body.data).toMatchObject({ invitationRequired: false, signupOpen: false });
+    expect(res.body.data).toMatchObject({ invitationRequired: false, signupOpen: false, noAccountYet: false });
   });
 });
 
@@ -159,6 +159,16 @@ describe("sign up while it is open", () => {
 
   it("says so in the sign up options", async () => {
     const res = await request(app()).get("/api/auth/signup-options");
-    expect(res.body.data).toMatchObject({ invitationRequired: false, signupOpen: true });
+    expect(res.body.data).toMatchObject({ invitationRequired: false, signupOpen: true, noAccountYet: true });
+  });
+
+  it("is not a server with no account yet when OPEN_SIGNUP keeps sign up open", async () => {
+    process.env.OPEN_SIGNUP = "true";
+    try {
+      const res = await request(app()).get("/api/auth/signup-options");
+      expect(res.body.data).toMatchObject({ signupOpen: true, noAccountYet: false });
+    } finally {
+      delete process.env.OPEN_SIGNUP;
+    }
   });
 });

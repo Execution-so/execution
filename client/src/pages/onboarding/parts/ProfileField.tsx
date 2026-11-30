@@ -70,10 +70,10 @@ export function ProfileField({ label, value, idx }: ProfileFieldProps) {
         )}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ font: '600 10px/1 "JetBrains Mono"', letterSpacing: "0.12em", textTransform: "uppercase", color: filled ? tokens.accent.violetLight : tokens.fg.muted }}>
+        <div style={{ font: '600 10px/1 var(--mono)', letterSpacing: "0.12em", textTransform: "uppercase", color: filled ? tokens.accent.violetLight : tokens.fg.muted }}>
           {label}
         </div>
-        <div style={{ marginTop: 6, font: "500 13px/1.4 Inter", color: filled ? tokens.fg[1] : tokens.fg.muted, fontStyle: filled ? "normal" : "italic" }}>
+        <div style={{ marginTop: 6, font: "500 13px/1.4 var(--sans)", color: filled ? tokens.fg[1] : tokens.fg.muted, fontStyle: filled ? "normal" : "italic" }}>
           {filled ? value : "listening…"}
         </div>
       </div>

@@ -11,6 +11,7 @@ import { AppRoute } from "@/layouts/AppRoute";
 import { analyticsKey, editionRoutes, UpgradePrompt } from "@/edition";
 import { isPrivatePage } from "@/lib/private-pages";
 import { SHARED_REPORT_PATH } from "@shared/shared-report";
+import { SHARED_ROADMAP_PATH } from "@shared/shared-roadmap";
 import posthog from "posthog-js";
 import * as Sentry from "@sentry/react";
 
@@ -49,6 +50,7 @@ const MomentumPage = lazy(() => import("@/pages/dashboard/MomentumPage"));
 const TeamDashboardPage = lazy(() => import("@/pages/dashboard/TeamDashboardPage"));
 const Integrations = lazy(() => import("@/pages/dashboard/Integrations"));
 const Roadmap = lazy(() => import("@/pages/dashboard/Roadmap"));
+const Roadmaps = lazy(() => import("@/pages/dashboard/Roadmaps"));
 const Settings = lazy(() => import("@/pages/dashboard/Settings"));
 const Onboarding = lazy(() => import("@/pages/onboarding/Onboarding"));
 const QuickStart = lazy(() => import("@/pages/onboarding/QuickStart"));
@@ -57,9 +59,12 @@ const PlanDetail = lazy(() => import("@/pages/dashboard/PlanDetail"));
 const Blockers = lazy(() => import("@/pages/dashboard/Blockers"));
 const Initiatives = lazy(() => import("@/pages/dashboard/Initiatives"));
 const InitiativeDetail = lazy(() => import("@/pages/dashboard/InitiativeDetail"));
+const Tasks = lazy(() => import("@/pages/dashboard/Tasks"));
+const TaskDetail = lazy(() => import("@/pages/dashboard/TaskDetail"));
 const SystemAdmin = lazy(() => import("@/pages/SystemAdmin"));
 const AcceptInvitation = lazy(() => import("@/pages/auth/AcceptInvitation"));
 const SharedReport = lazy(() => import("@/pages/SharedReport"));
+const SharedRoadmap = lazy(() => import("@/pages/SharedRoadmap"));
 const VerifyEmail = lazy(() => import("@/pages/auth/VerifyEmail"));
 const ForgotPassword = lazy(() => import("@/pages/auth/ForgotPassword"));
 const ResetPassword = lazy(() => import("@/pages/auth/ResetPassword"));
@@ -92,6 +97,7 @@ export function Router() {
       <Route path="/signup" component={Signup} />
       <Route path="/invitations/:token" component={AcceptInvitation} />
       <Route path={SHARED_REPORT_PATH} component={SharedReport} />
+      <Route path={SHARED_ROADMAP_PATH} component={SharedRoadmap} />
       <Route path="/verify-email" component={VerifyEmail} />
       <Route path="/forgot-password" component={ForgotPassword} />
       <Route path="/reset-password" component={ResetPassword} />
@@ -108,13 +114,16 @@ export function Router() {
       <AppRoute path="/dashboard/momentum" component={MomentumPage} />
       <AppRoute path="/dashboard/team" component={TeamDashboardPage} />
       <AppRoute path="/integrations" component={Integrations} />
-      <AppRoute path="/roadmap" component={Roadmap} />
+      <AppRoute path="/roadmap" component={Roadmaps} />
+      <AppRoute path="/roadmap/:id" component={Roadmap} />
       <AppRoute path="/settings" component={Settings} />
       <AppRoute path="/plans" component={PlanList} />
       <AppRoute path="/plans/:id" component={PlanDetail} />
       <AppRoute path="/blockers" component={Blockers} />
       <AppRoute path="/initiatives" component={Initiatives} />
       <AppRoute path="/initiatives/:id" component={InitiativeDetail} />
+      <AppRoute path="/tasks" component={Tasks} />
+      <AppRoute path="/tasks/:key" component={TaskDetail} />
       <AppRoute path="/drift-radar/blockers" component={Blockers} />
       <AppRoute path="/privacy" component={PrivacyAudit} />
       <Route path="/privacy-posture" component={PrivacyPosture} />

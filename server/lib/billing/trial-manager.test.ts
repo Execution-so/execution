@@ -39,7 +39,7 @@ describe("setWorkspaceTier — C2 trial claw-back", () => {
   // fails_when=a tier change keeps the old tier's overage, so a workspace moved
   // from a trial to Free runs past Free's budget (tier walk, 2026-11-13)
   it.each([
-    ["free", 400_000, 0],
+    ["free", 125_000, 0],
     ["pro_plus", 12_000_000, 1.5],
   ] as const)("brings %s's own budget and overage cap", async (tier, budget, cap) => {
     await setWorkspaceTier("ws1", tier);

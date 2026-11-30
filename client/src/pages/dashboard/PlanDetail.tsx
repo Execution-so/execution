@@ -363,7 +363,7 @@ function PlanDetailContent() {
             dot
             style={{
               padding: "4px 10px",
-              font: '600 10.5px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+              font: '600 10.5px/1 var(--mono)',
               letterSpacing: "0.06em",
               textTransform: "uppercase",
             }}
@@ -555,7 +555,7 @@ function PlanDetailContent() {
                         <span
                           className="min-w-0 break-words md:truncate"
                           style={{
-                            font: '600 14.5px/1.3 Inter',
+                            font: '600 14.5px/1.3 var(--sans)',
                             color: tokens.fg[1],
                             letterSpacing: "-0.005em",
                           }}
@@ -564,7 +564,7 @@ function PlanDetailContent() {
                         </span>
                         <span
                           className="hidden sm:inline"
-                          style={{ font: '400 11.5px/1 Inter', color: tokens.fg.muted, flexShrink: 0 }}
+                          style={{ font: '400 11.5px/1 var(--sans)', color: tokens.fg.muted, flexShrink: 0 }}
                         >
                           · {obj.keyResults?.length || 0} key results
                         </span>
@@ -590,7 +590,7 @@ function PlanDetailContent() {
                         </div>
                         <span
                           style={{
-                            font: '600 12px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+                            font: '600 12px/1 var(--mono)',
                             color: tokens.accent.violetLight,
                             minWidth: 32,
                             textAlign: "right",
@@ -719,13 +719,13 @@ function PlanDetailContent() {
                               <span
                                 className="break-words md:truncate"
                                 title={kr.title}
-                                style={{ font: '500 13px/1.3 Inter', color: tokens.fg[2] }}
+                                style={{ font: '500 13px/1.3 var(--sans)', color: tokens.fg[2] }}
                               >
                                 {kr.title}
                               </span>
                               <span
                                 style={{
-                                  font: '400 11.5px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+                                  font: '400 11.5px/1 var(--mono)',
                                   color: tokens.fg[4],
                                   textAlign: "right",
                                 }}
@@ -754,7 +754,7 @@ function PlanDetailContent() {
                               </div>
                               <span
                                 style={{
-                                  font: '600 12px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+                                  font: '600 12px/1 var(--mono)',
                                   color:
                                     tone === "red"
                                       ? tokens.status.errorLight
@@ -831,7 +831,7 @@ function PlanDetailContent() {
                               style={{
                                 background: "transparent",
                                 border: "none",
-                                font: '500 12px/1 Inter',
+                                font: '500 12px/1 var(--sans)',
                                 color: tokens.fg.muted,
                                 cursor: "pointer",
                                 padding: "4px 0",
@@ -889,7 +889,7 @@ function PlanDetailContent() {
 
           <div className="railblk">
             <p className="eyebrow mb-2">{planDetailCopy.sections.status}</p>
-            <Pill tone={planTone} dot style={{ padding: "4px 10px", font: '600 11px/1 Inter' }}>
+            <Pill tone={planTone} dot style={{ padding: "4px 10px", font: '600 11px/1 var(--sans)' }}>
               <span style={{ textTransform: "capitalize" }}>{plan.status}</span>
             </Pill>
           </div>

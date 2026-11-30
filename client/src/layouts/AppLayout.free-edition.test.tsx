@@ -44,7 +44,7 @@ describe("AppLayout, free edition", () => {
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual([
       "/dashboard/momentum", "/pace",
-      "/plans", "/roadmap", "/initiatives", "/commit-mappings",
+      "/plans", "/roadmap", "/initiatives", "/tasks", "/commit-mappings",
       "/dashboard/team", "/integrations", "/settings",
     ]);
 

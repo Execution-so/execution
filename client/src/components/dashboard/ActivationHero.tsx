@@ -87,7 +87,7 @@ export function ActivationHero() {
         <div>
           <span
             style={{
-              font: '500 10px/1 "JetBrains Mono", ui-monospace, monospace',
+              font: '500 10px/1 var(--mono)',
               letterSpacing: "0.12em",
               textTransform: "uppercase",
               color: tokens.accent.violetLight,
@@ -99,7 +99,7 @@ export function ActivationHero() {
           </span>
           <h2
             style={{
-              font: '600 20px/1.3 Inter, system-ui, sans-serif',
+              font: '600 20px/1.3 var(--sans)',
               color: tokens.fg[1],
               marginBottom: 4,
             }}
@@ -108,7 +108,7 @@ export function ActivationHero() {
           </h2>
           <p
             style={{
-              font: '400 13px/1.5 Inter, system-ui, sans-serif',
+              font: '400 13px/1.5 var(--sans)',
               color: tokens.fg[4],
             }}
           >
@@ -123,7 +123,7 @@ export function ActivationHero() {
               borderRadius: 10,
               background: tokens.gradient.primary,
               color: tokens.bg.canvas,
-              font: '600 12px/1 Inter, system-ui, sans-serif',
+              font: '600 12px/1 var(--sans)',
               boxShadow: tokens.gradient.primaryShadow,
             }}
           >
@@ -167,7 +167,7 @@ export function ActivationHero() {
                 <div className="flex-1 min-w-0">
                   <div
                     style={{
-                      font: '600 13px/1.3 Inter, system-ui, sans-serif',
+                      font: '600 13px/1.3 var(--sans)',
                       color: done ? tokens.status.successLight : tokens.fg[1],
                       marginBottom: 2,
                     }}
@@ -176,7 +176,7 @@ export function ActivationHero() {
                   </div>
                   <div
                     style={{
-                      font: '400 12px/1.4 Inter, system-ui, sans-serif',
+                      font: '400 12px/1.4 var(--sans)',
                       color: tokens.fg[4],
                     }}
                   >

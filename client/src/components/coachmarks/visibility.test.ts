@@ -12,8 +12,11 @@ describe("matchSurfaceFromLocation", () => {
     expect(matchSurfaceFromLocation("/initiatives")).toBe("initiatives");
     expect(matchSurfaceFromLocation("/initiatives/abc")).toBe("initiatives");
   });
-  it("matches /roadmap exact", () => {
-    expect(matchSurfaceFromLocation("/roadmap")).toBe("roadmap");
+  it("matches a saved roadmap /roadmap/:id, not the /roadmap list", () => {
+    expect(matchSurfaceFromLocation("/roadmap/abc-123")).toBe("roadmap");
+    expect(matchSurfaceFromLocation("/roadmap/default")).toBe("roadmap");
+    expect(matchSurfaceFromLocation("/roadmap")).toBeNull();
+    expect(matchSurfaceFromLocation("/roadmap/abc/edit")).toBeNull();
   });
   it("matches /drift-radar but NOT /drift-radar/guide", () => {
     expect(matchSurfaceFromLocation("/drift-radar")).toBe("drift");

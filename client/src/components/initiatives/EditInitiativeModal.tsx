@@ -25,8 +25,6 @@ import {
 import {
   useUpdateInitiative,
   useWorkspaceKeyResults,
-  useLinkInitiativeKR,
-  useUnlinkInitiativeKR,
   useInitiatives,
   type KeyResultWithContext,
 } from "@/hooks/use-api";
@@ -83,8 +81,6 @@ export function EditInitiativeModal({
   canEdit = true,
 }: Props) {
   const updateInitiative = useUpdateInitiative(workspaceId, initiativeId);
-  const linkKr = useLinkInitiativeKR(workspaceId, initiativeId);
-  const unlinkKr = useUnlinkInitiativeKR(workspaceId, initiativeId);
 
   const { data: krsData } = useWorkspaceKeyResults(workspaceId);
   const keyResults = krsData?.keyResults ?? [];
@@ -136,44 +132,23 @@ export function EditInitiativeModal({
     trimmedDescription !== (initialDescription ?? "").trim() ||
     endDate !== toDateInputValue(initialEndDate) ||
     krId !== (initialKrId ?? "");
-  const isPending =
-    updateInitiative.isPending || linkKr.isPending || unlinkKr.isPending;
+  const isPending = updateInitiative.isPending;
   const canSubmit =
     titleValid && descriptionValid && krValid && dirty && !isPending;
 
   async function handleSave() {
     if (!canSubmit) return;
     try {
-      // PATCH the initiative row first (title/description/endDate). Run KR
-      // re-link sequentially after - the unlink/link endpoints don't accept
-      // those scalar fields, and we want a single optimistic invalidate on
-      // success rather than two interleaved ones.
-      const fieldChanges: { title?: string; description?: string; endDate?: string } = {};
-      if (trimmedTitle !== initialTitle.trim()) fieldChanges.title = trimmedTitle;
+      // One PATCH carries the fields and the Key Result swap, which the server
+      // applies in a single transaction (exactly one KR link, never zero).
+      const changes: { title?: string; description?: string; endDate?: string; keyResultId?: string } = {};
+      if (trimmedTitle !== initialTitle.trim()) changes.title = trimmedTitle;
       if (trimmedDescription !== (initialDescription ?? "").trim())
-        fieldChanges.description = trimmedDescription;
-      if (endDate !== toDateInputValue(initialEndDate))
-        fieldChanges.endDate = endDate;
-      if (Object.keys(fieldChanges).length > 0) {
-        await updateInitiative.mutateAsync(fieldChanges);
-      }
-
-      if (krId !== (initialKrId ?? "")) {
-        // Unlink-then-link sequence. The API enforces exactly-one-KR per
-        // initiative, so swapping requires both steps. If the link step
-        // fails after the unlink succeeds, the initiative ends up with no
-        // KR - we surface a specific error so the user knows to re-pick.
-        if (initialKrId) {
-          await unlinkKr.mutateAsync(initialKrId);
-        }
-        try {
-          await linkKr.mutateAsync(krId);
-        } catch (err) {
-          toast.error(
-            "Couldn't link new Key Result - initiative is now unlinked. Please re-pick.",
-          );
-          throw err;
-        }
+        changes.description = trimmedDescription;
+      if (endDate !== toDateInputValue(initialEndDate)) changes.endDate = endDate;
+      if (krId !== (initialKrId ?? "")) changes.keyResultId = krId;
+      if (Object.keys(changes).length > 0) {
+        await updateInitiative.mutateAsync(changes);
       }
 
       toast.success("Initiative updated");

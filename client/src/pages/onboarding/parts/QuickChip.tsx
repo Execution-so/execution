@@ -18,7 +18,7 @@ export function QuickChip({ label, onClick }: QuickChipProps) {
         background: `${tokens.accent.violet}0F`,
         border: `1px solid ${tokens.accent.violet}4C`,
         color: tokens.accent.violet,
-        font: "500 12px/1 Inter",
+        font: "500 12px/1 var(--sans)",
         cursor: "pointer",
       }}
     >

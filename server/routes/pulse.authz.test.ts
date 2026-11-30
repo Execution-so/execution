@@ -34,8 +34,15 @@ vi.hoisted(() => {
   process.env.MY_ANTHROPIC_KEY = "test-key-not-used-because-runner-is-mocked";
 });
 
+// Every model call fails unless a test says otherwise (an outage by default).
+const anthropicCreate = vi.hoisted(() =>
+  vi.fn(async (): Promise<unknown> => {
+    throw new Error("no model in tests");
+  }),
+);
 vi.mock("@anthropic-ai/sdk", () => ({
   default: class MockAnthropic {
+    messages = { create: anthropicCreate };
     constructor(_opts: unknown) {}
   },
 }));
@@ -379,8 +386,8 @@ describe("POST /api/pulse/onboarding - an AI outage answers honestly in producti
     vi.unstubAllEnvs();
   });
 
-  // The mocked Anthropic SDK has no messages.create, so the model call throws:
-  // the same catch a credit-exhausted key lands in (2026-09-06 outage).
+  // The mocked model call throws: the same catch a credit-exhausted key lands in
+  // (2026-09-06 outage).
   it("503s with ai_unavailable in production instead of the canned mock reply", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const res = makeRes();
@@ -389,6 +396,16 @@ describe("POST /api/pulse/onboarding - an AI outage answers honestly in producti
     expect(res.json).toHaveBeenCalledWith({ success: false, error: "ai_unavailable" });
     const assistantSaves = storageMocks.addPulseMessage.mock.calls.filter((c) => c[0].role === "assistant");
     expect(assistantSaves).toHaveLength(0);
+  });
+
+  // A refused key (401) is not an outage that passes: "send that again in a minute" would be untrue.
+  it("503s with ai_key_rejected when the provider refuses the key", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    anthropicCreate.mockRejectedValueOnce(Object.assign(new Error("invalid x-api-key"), { status: 401 }));
+    const res = makeRes();
+    await runHandlerStack(findOnboardingHandler(), memberTurn() as any, res);
+    expect(statusCodeOf(res)).toBe(503);
+    expect(res.json).toHaveBeenCalledWith({ success: false, error: "ai_key_rejected" });
   });
 
   // Its own code: with no key, "send that again in a minute" would be untrue forever.

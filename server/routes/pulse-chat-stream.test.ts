@@ -185,6 +185,7 @@ vi.mock("../lib/pace/tool-loop", () => ({
 }));
 
 vi.mock("../middleware/rate-limit", () => ({
+  clientIp: (req: any) => req.ip,
   streamTokenLimiter: (_req: any, _res: any, next: any) => next(),
   paceLimiter: (_req: any, _res: any, next: any) => next(),
   aiRateLimiter: (_req: any, _res: any, next: any) => next(),

@@ -120,7 +120,7 @@ export function EmptyState({
       )}
       <h3
         style={{
-          font: '600 18px/1.3 Inter, system-ui, sans-serif',
+          font: '600 18px/1.3 var(--sans)',
           color: tokens.fg[1],
           margin: 0,
           maxWidth: 480,
@@ -131,7 +131,7 @@ export function EmptyState({
       {description && (
         <p
           style={{
-            font: '400 14px/1.55 Inter, system-ui, sans-serif',
+            font: '400 14px/1.55 var(--sans)',
             color: tokens.fg[4],
             margin: 0,
             maxWidth: 520,

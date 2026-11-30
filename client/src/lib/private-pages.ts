@@ -1,4 +1,5 @@
 import { SHARED_REPORT_PATH } from "@shared/shared-report";
+import { SHARED_ROADMAP_PATH } from "@shared/shared-roadmap";
 
 /**
  * Pages where analytics and error reporting must not start. Both record the
@@ -12,7 +13,7 @@ import { SHARED_REPORT_PATH } from "@shared/shared-report";
  * access and refresh tokens. Their sign in events go unsent, a trade made
  * on 2026-11-13.
  */
-const PRIVATE_PATHS = [SHARED_REPORT_PATH, "/invitations", "/reset-password", "/verify-email", "/auth"];
+const PRIVATE_PATHS = [SHARED_REPORT_PATH, SHARED_ROADMAP_PATH, "/invitations", "/reset-password", "/verify-email", "/auth"];
 
 export function isPrivatePage(pathname: string): boolean {
   return PRIVATE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

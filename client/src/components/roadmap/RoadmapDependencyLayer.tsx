@@ -362,7 +362,7 @@ export function RoadmapDependencyLayer({
               border: `1px solid ${tokens.status.tonalBorder.red}`,
               borderRadius: 8,
               padding: "7px 14px",
-              font: '500 11px/1.3 Inter, system-ui, sans-serif',
+              font: '500 11px/1.3 var(--sans)',
               color: tokens.status.tonalFg.red,
               display: "flex",
               alignItems: "center",

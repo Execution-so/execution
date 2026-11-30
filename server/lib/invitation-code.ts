@@ -31,6 +31,11 @@ export function isValidInvitationCode(candidate: unknown): boolean {
 export const SIGNUP_CLOSED_MESSAGE =
   "Sign up is closed on this server. Ask someone on the team for an invite link.";
 
+/** A self-hosted server without OPEN_SIGNUP: sign up is open only until its first account. */
+export function closesAfterFirstAccount(): boolean {
+  return isSelfHosted() && process.env.OPEN_SIGNUP !== "true";
+}
+
 /**
  * Whether sign up may create a new account right now.
  *
@@ -45,7 +50,7 @@ export const SIGNUP_CLOSED_MESSAGE =
  * account, so it does not count.
  */
 export async function isSignupOpen(): Promise<boolean> {
-  if (!isSelfHosted() || process.env.OPEN_SIGNUP === "true") return true;
+  if (!closesAfterFirstAccount()) return true;
   // ponytail: two first sign ups in the same instant both pass. The window is
   // the first minutes of an install that listens on 127.0.0.1 by default; a
   // unique "first account" marker closes it if that ever matters.

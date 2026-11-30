@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useInitiative, useUpdateInitiative } from "@/hooks/use-api";
+import { useTaskCount } from "@/hooks/use-tasks";
+import { tasksCopy } from "@/lib/copy/tasks";
 import { useAuth } from "@/context/AuthContext";
 import {
   Select,
@@ -37,6 +39,10 @@ export function InitiativeRailSettings({ workspaceId, initiativeId }: Props) {
   const updateMutation = useUpdateInitiative(workspaceId, initiativeId);
   const initiative = data?.initiative;
   const canEdit = useAuth().currentWorkspace?.role !== "viewer";
+
+  // Tasks drive progress unless the initiative syncs from an external tool (the server refuses a manual value).
+  const taskN = useTaskCount({ initiativeId }).data ?? 0;
+  const locked = taskN > 0 && !initiative?.externalLink;
 
   const [pendingBlocked, setPendingBlocked] = useState(false);
   const [blockerText, setBlockerText] = useState("");
@@ -176,6 +182,56 @@ export function InitiativeRailSettings({ workspaceId, initiativeId }: Props) {
             color: tokens.fg[2],
           }}
         />
+      </div>
+
+      <div>
+        <label htmlFor="initiative-progress" className="text-xs block mb-1" style={{ color: tokens.fg[4] }}>
+          {tasksCopy.initiative.progress}
+        </label>
+        {canEdit || locked ? (
+        <input
+          id="initiative-progress"
+          type="number"
+          min={0}
+          max={100}
+          step={1}
+          key={initiative.progressPercentage}
+          defaultValue={Math.round(Number(initiative.progressPercentage ?? 0))}
+          disabled={!canEdit || locked}
+          aria-describedby={locked ? "initiative-progress-note" : undefined}
+          onBlur={(e) => {
+            const next = Number(e.target.value);
+            if (e.target.value === "" || next === Math.round(Number(initiative.progressPercentage ?? 0))) return;
+            if (!(next >= 0 && next <= 100)) {
+              toast.error("Progress is a number from 0 to 100.");
+              return;
+            }
+            updateMutation.mutate(
+              { progressPercentage: next } as unknown as Parameters<typeof updateMutation.mutate>[0],
+              { onError: () => toast.error("Couldn't update progress. [Retry]") },
+            );
+          }}
+          className="w-full rounded px-2 py-1.5"
+          style={{
+            background: tokens.bg.elevated,
+            border: `1px solid ${tokens.border.default}`,
+            color: tokens.fg[2],
+          }}
+        />
+        ) : (
+          <span className="mono" style={{ color: tokens.fg[2] }}>
+            {Math.round(Number(initiative.progressPercentage ?? 0))}
+          </span>
+        )}
+        {locked && (
+          <p id="initiative-progress-note" className="caption mt-1">
+            {tasksCopy.initiative.lockedLead}
+            <a href="#initiative-tasks" className="underline">
+              {tasksCopy.initiative.tasksN(taskN)}
+            </a>
+            {tasksCopy.initiative.lockedTail}
+          </p>
+        )}
       </div>
 
       <div>

@@ -343,7 +343,7 @@ export function IntegrationsCatalog({ workspaceId, workspaceRole, readOnly }: Pr
           {!connectedLoading && connectedEntries.length === 0 && (
             <p
               style={{
-                fontFamily: "Inter, sans-serif",
+                fontFamily: "var(--sans)",
                 fontSize: 13,
                 color: tokens.fg[4],
                 margin: "0 0 18px",

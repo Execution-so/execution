@@ -27,6 +27,10 @@ import { canAssignToTeam, teamIdsInWorkspace } from "../../teams/team-access";
 import { performUpdateOkrStatus } from "./update-okr-status-handler";
 import { performCreateInitiative } from "./create-initiative-handler";
 import { performInviteTeamMember } from "./invite-team-member-handler";
+import { performCreateTask } from "./create-task-handler";
+import { performListTasks } from "./list-tasks-handler";
+import { createTaskInWorkspace } from "../../tasks/storage";
+import { tasks, auditLogs } from "@shared/schema";
 
 let fx: TwoWorkspaceFixture;
 
@@ -126,6 +130,49 @@ describe("create_initiative", () => {
     const [row] = await initiativesTitled(title);
     expect(row).toMatchObject({ id: out.initiativeId, workspaceId: fx.a.workspaceId, teamId: fx.a.teamId });
     expect((await linksTo(fx.a.krId)).map((l) => l.initiativeId)).toContain(out.initiativeId);
+  });
+});
+
+describe("create_task and list_tasks", () => {
+  it("does not link a task to another workspace's initiative, and creates nothing", async () => {
+    const title = `foreign-init-${randomUUID()}`;
+
+    await expect(
+      performCreateTask({ title, teamId: fx.a.teamId, initiativeId: fx.b.initiativeId }, inA()),
+    ).rejects.toThrow(/Initiative not found/);
+
+    expect(await db.select().from(tasks).where(eq(tasks.title, title))).toEqual([]);
+  });
+
+  it("does not file a task under another workspace's team", async () => {
+    await expect(performCreateTask({ title: "x", teamId: fx.b.teamId }, inA())).rejects.toThrow(
+      /Cannot assign task to team/,
+    );
+  });
+
+  it("creates a task on the caller's team and writes the audit row", async () => {
+    const title = `own-${randomUUID()}`;
+    const out = await performCreateTask({ title, teamId: fx.a.teamId, initiativeId: fx.a.initiativeId }, inA());
+    const [row] = await db.select().from(tasks).where(eq(tasks.title, title));
+    expect(row).toMatchObject({ id: out.taskId, workspaceId: fx.a.workspaceId, creatorId: fx.userId });
+    const audit = await db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.entityId, out.taskId), eq(auditLogs.action, "task.created")));
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({ workspaceId: fx.a.workspaceId, entityType: "task" });
+  });
+
+  it("never lists workspace B's tasks", async () => {
+    const title = `b-only-${randomUUID()}`;
+    await createTaskInWorkspace(fx.b.workspaceId, fx.userId, { teamId: fx.b.teamId, title });
+    const out = await performListTasks({}, inA());
+    expect(out.tasks.map((t) => t.title)).not.toContain(title);
+  });
+
+  it("refuses a malformed list_tasks input instead of passing it to storage", async () => {
+    await expect(performListTasks({ status: ["shipped"] } as any, inA())).rejects.toThrow(/Invalid list_tasks input: status/);
+    await expect(performListTasks({ limit: "10" } as any, inA())).rejects.toThrow(/limit/);
   });
 });
 

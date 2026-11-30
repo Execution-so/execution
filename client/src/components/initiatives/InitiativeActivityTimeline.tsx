@@ -58,7 +58,7 @@ export function InitiativeActivityTimeline({ workspaceId, initiativeId }: Props)
         style={{
           cursor: "pointer",
           color: tokens.fg[4],
-          font: '600 11px/1 "JetBrains Mono", monospace',
+          font: '600 11px/1 var(--mono)',
           letterSpacing: "0.12em",
           textTransform: "uppercase",
         }}
@@ -75,7 +75,7 @@ export function InitiativeActivityTimeline({ workspaceId, initiativeId }: Props)
           >
             <span
               style={{
-                font: '500 11px/1 "JetBrains Mono", monospace',
+                font: '500 11px/1 var(--mono)',
                 color: tokens.fg[4],
                 minWidth: 56,
               }}

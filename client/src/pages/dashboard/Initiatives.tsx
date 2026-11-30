@@ -449,7 +449,7 @@ function InitiativesToolbar({
             background: "transparent",
             border: "none",
             outline: "none",
-            font: '400 12.5px/1 Inter, system-ui, sans-serif',
+            font: '400 12.5px/1 var(--sans)',
             color: tokens.fg[3],
           }}
         />
@@ -465,7 +465,7 @@ function InitiativesToolbar({
           borderRadius: 8,
           background: tokens.bg.surface,
           border: `1px solid ${tokens.border.default}`,
-          font: '500 12px/1 Inter, system-ui, sans-serif',
+          font: '500 12px/1 var(--sans)',
           color: tokens.fg[3],
           cursor: "pointer",
         }}
@@ -654,7 +654,7 @@ function InitiativesContent() {
               background: `${tokens.status.error}14`,
               border: `1px solid ${tokens.status.error}40`,
               color: tokens.status.errorLight,
-              font: '500 13px/1.5 Inter, system-ui, sans-serif',
+              font: '500 13px/1.5 var(--sans)',
             }}
           >
             We couldn't load initiatives. Try refreshing - Pace will retry on the next visit.

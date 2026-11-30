@@ -204,7 +204,7 @@ describe("PullRequestsByKeyResult", () => {
       http.post(`${base}/suggest`, () =>
         HttpResponse.json({
           success: true,
-          data: { asked: 2, suggestions: [{ pullRequestId: "pr-new-1", keyResultId: "kr-checkout", confidence: 0.9 }] },
+          data: { asked: 2, unread: 0, suggestions: [{ pullRequestId: "pr-new-1", keyResultId: "kr-checkout", confidence: 0.9 }] },
         }),
       ),
     );
@@ -213,6 +213,7 @@ describe("PullRequestsByKeyResult", () => {
 
     const preview = await screen.findByTestId("pull-requests-preview");
     expect(preview).toHaveTextContent("I would place 1 of 2 new pull requests");
+    expect(preview).not.toHaveTextContent("still unread");
     // The proposed one moves under its Key Result, marked; the other stays new.
     expect(titlesIn("Checkout conversion reaches 4%")).toEqual(["Speed up checkout"]);
     expect(within(group("Checkout conversion reaches 4%")).getByText("Proposed")).toBeInTheDocument();
@@ -227,13 +228,30 @@ describe("PullRequestsByKeyResult", () => {
     expect(toast.success).toHaveBeenCalledWith("Pull request placed.");
   });
 
+  it("says how many pull requests Pace has not read yet when there are more than one batch", async () => {
+    serve(listOf());
+    server.use(
+      http.post(`${base}/suggest`, () =>
+        HttpResponse.json({
+          success: true,
+          data: { asked: 2, unread: 54, suggestions: [{ pullRequestId: "pr-new-1", keyResultId: "kr-checkout", confidence: 0.9 }] },
+        }),
+      ),
+    );
+    renderWithProviders(<PullRequestsByKeyResult />);
+    await userEvent.click(await screen.findByRole("button", { name: "Ask Pace to sort" }));
+    expect(await screen.findByTestId("pull-requests-preview")).toHaveTextContent(
+      "I read 2 at a time, so 54 more are still unread. Ask again after you save.",
+    );
+  });
+
   it("Discard drops Pace's preview and writes nothing", async () => {
     serve(listOf());
     server.use(
       http.post(`${base}/suggest`, () =>
         HttpResponse.json({
           success: true,
-          data: { asked: 2, suggestions: [{ pullRequestId: "pr-new-1", keyResultId: "kr-checkout", confidence: 0.9 }] },
+          data: { asked: 2, unread: 0, suggestions: [{ pullRequestId: "pr-new-1", keyResultId: "kr-checkout", confidence: 0.9 }] },
         }),
       ),
     );
@@ -255,6 +273,7 @@ describe("PullRequestsByKeyResult", () => {
           success: true,
           data: {
             asked: 2,
+            unread: 0,
             suggestions: [
               { pullRequestId: "pr-new-1", keyResultId: "kr-checkout", confidence: 0.9 },
               { pullRequestId: "pr-new-2", keyResultId: "kr-checkout", confidence: 0.7 },
@@ -295,6 +314,7 @@ describe("PullRequestsByKeyResult", () => {
           success: true,
           data: {
             asked: 2,
+            unread: 0,
             suggestions: [
               { pullRequestId: "pr-new-1", keyResultId: "kr-checkout", confidence: 0.9 },
               { pullRequestId: "pr-new-2", keyResultId: "kr-checkout", confidence: 0.8 },
@@ -324,7 +344,7 @@ describe("PullRequestsByKeyResult", () => {
   it("says what Pace found when it proposes nothing", async () => {
     serve(listOf());
     server.use(
-      http.post(`${base}/suggest`, () => HttpResponse.json({ success: true, data: { asked: 2, suggestions: [] } })),
+      http.post(`${base}/suggest`, () => HttpResponse.json({ success: true, data: { asked: 2, unread: 0, suggestions: [] } })),
     );
     renderWithProviders(<PullRequestsByKeyResult />);
     await userEvent.click(await screen.findByRole("button", { name: "Ask Pace to sort" }));

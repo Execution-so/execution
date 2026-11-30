@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { buildTaskPromptContext } from "../lib/tasks/prompt-context";
 import { z } from "zod";
 import Anthropic from "@anthropic-ai/sdk";
 import { BRAND } from "@shared/brand";
@@ -247,8 +248,10 @@ export async function buildWorkspaceContext(
         } else if (derivedStatus === 'on_track' || derivedStatus === 'achieved') {
           onTrackKRs++;
         }
+        // A null baseline is "no baseline yet", not 0: Pace repeats what this line says.
+        const noBaseline = kr.baseline == null || kr.currentValue == null;
         // Add to KR reference list — visible portion has NO IDs (IDs go in internal map only)
-        krReferenceList.push(`• "${kr.title}" | Status: ${derivedStatus} | Progress: ${progress}% | Current: ${current}${kr.unit ? ' ' + kr.unit : ''} / Target: ${target}${kr.unit ? ' ' + kr.unit : ''} (Objective: "${obj.title}") [KR_ID:${kr.id}]`);
+        krReferenceList.push(`• "${kr.title}" | Status: ${derivedStatus} | Progress: ${noBaseline ? 'no baseline yet' : `${progress}%`} | Current: ${noBaseline ? 'no baseline yet' : `${current}${kr.unit ? ' ' + kr.unit : ''}`} / Target: ${target}${kr.unit ? ' ' + kr.unit : ''} (Objective: "${obj.title}") [KR_ID:${kr.id}]`);
       }
     }
   }
@@ -342,6 +345,16 @@ export async function buildWorkspaceContext(
   const planReferenceList = activePlans.map(
     (p: any) => `"${p.name}" | Status: ${p.status} [PLAN_ID:${p.id}]`,
   );
+  // INTERNAL INITIATIVE ID MAP: with no initiative IDs in context, Pace asked
+  // the user for one (2026-11-28 self-host proof). Same 75 cap as the KR map.
+  const INITIATIVE_MAP_CAP = 75;
+  const initiativeReferenceList = initiatives
+    .slice(0, INITIATIVE_MAP_CAP)
+    // The linked Key Result too: without it Pace could not answer "which KRs does this initiative serve".
+    .map((i: any) => `"${i.title}" → ${i.status} → ${i.id}${i.keyResultIds?.[0] ? ` → Key Result "${i.primaryKrTitle ?? ""}" [KR_ID:${i.keyResultIds[0]}]` : ""}`);
+  const initiativeMapOmissions = initiatives.length > INITIATIVE_MAP_CAP
+    ? [`(+${initiatives.length - INITIATIVE_MAP_CAP} more initiatives not listed - get_kr_details on a Key Result lists its initiatives with their IDs)`]
+    : [];
 
   // Document intelligence context — the strategy-graph + prediction fan-out
   // was dropped 2026-05-17 because Phase 4's system-prompt diet stopped
@@ -391,10 +404,16 @@ export async function buildWorkspaceContext(
     krMapOmissions,
     activePlansSummary: activePlansSummary || "No active plans",
     planReferenceList,
+    initiativeReferenceList,
+    initiativeMapOmissions,
     documentContext: docCtx,
     ...signals,
     memoryContext,
     sourceConflicts: signals.sourceConflicts ?? [],
+    taskContext: await buildTaskPromptContext(workspaceId, userId, workspace?.timezone).catch((e) => {
+      console.warn("[pulse] task context failed (non-fatal)", e);
+      return [];
+    }),
   };
 }
 
@@ -741,13 +760,18 @@ router.post(
         );
         conversationId = conversation.id;
 
-        // Save the initial greeting as the first message so it's in history
-        await addPulseMessage({
-          conversationId,
-          role: "assistant",
-          content: initialGreeting,
-          modelUsed: "engine",
-        });
+        // An earlier try that failed before the client got this id left its
+        // turns here: carry them, and greet only an empty conversation, or the
+        // first question shows twice (2026-11-28 self-host proof).
+        conversationHistory = (await getPulseMessages(conversationId, { limit: 500 })).slice(0, 500).reverse();
+        if (conversationHistory.length === 0) {
+          await addPulseMessage({
+            conversationId,
+            role: "assistant",
+            content: initialGreeting,
+            modelUsed: "engine",
+          });
+        }
       }
 
       // Check if AI is configured (for this workspace's own policy, F4 E2).
@@ -1021,7 +1045,10 @@ ${chipDirective}`;
         } catch (aiError) {
           if (!mockReplyAllowed()) {
             console.error("[Onboarding] AI call error:", aiError);
-            return res.status(503).json({ success: false, error: "ai_unavailable" });
+            // A refused key stays refused, so the client must not say "try again in a minute".
+            const status = (aiError as { status?: number } | null)?.status;
+            const error = status === 401 || status === 403 ? "ai_key_rejected" : "ai_unavailable";
+            return res.status(503).json({ success: false, error });
           }
           console.error("[Onboarding] AI call error - falling back to mock:", aiError);
           // Fallback to mock responses

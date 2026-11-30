@@ -115,7 +115,7 @@ router.post(
       if (outcome.status === "budget") {
         return res.status(429).json({ success: false, error: "AI token limit reached" });
       }
-      const data: PullRequestSuggestResult = { asked: outcome.asked, suggestions: outcome.suggestions };
+      const data: PullRequestSuggestResult = { asked: outcome.asked, unread: outcome.unread, suggestions: outcome.suggestions };
       res.json({ success: true, data });
     } catch (err) {
       console.error("[github-pull-requests] suggest failed:", err);

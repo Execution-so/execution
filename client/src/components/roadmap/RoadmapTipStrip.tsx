@@ -5,27 +5,22 @@ import { roadmapCopy } from "@/lib/copy/roadmap";
 /**
  * v2 Roadmap tip strip (B2 §2).
  *
- * One-line interaction hints + a "Live · N collaborators" presence
- * indicator on the right. Drag-to-reschedule + right-click-to-link are
- * actually deferred at the implementation level (see Roadmap.tsx TODO),
- * but the affordances are mentioned here so the design intent is visible
- * to users and the strip occupies the visual slot reserved for it.
+ * One-line interaction hints, with an optional control on the right (the
+ * dependency toggle). The old "Live · N collaborators" line is gone: there
+ * is no presence system behind it.
  *
  * Hidden on mobile (<768px) - there's not enough horizontal room and the
- * deferred interactions don't apply to touch.
+ * interactions it names don't apply to touch.
  */
 
 export type RoadmapTipStripProps = {
-  /**
-   * Number of collaborators currently online. Until a real presence
-   * system is wired in, callers pass `1` (a stub for "you").
-   */
-  presenceCount: number;
   /** Hide button - caller persists the dismissed state if it wants. */
   onDismiss?: () => void;
+  /** Rendered at the right end of the strip. */
+  children?: React.ReactNode;
 };
 
-export function RoadmapTipStrip({ presenceCount, onDismiss }: RoadmapTipStripProps) {
+export function RoadmapTipStrip({ onDismiss, children }: RoadmapTipStripProps) {
   return (
     <div
       data-testid="roadmap-tip-strip"
@@ -39,7 +34,7 @@ export function RoadmapTipStrip({ presenceCount, onDismiss }: RoadmapTipStripPro
         alignItems: "center",
         gap: 18,
         marginBottom: 14,
-        font: '500 11.5px/1 Inter, system-ui, sans-serif',
+        font: '500 11.5px/1 var(--sans)',
         color: tokens.fg[4],
       }}
     >
@@ -53,34 +48,7 @@ export function RoadmapTipStrip({ presenceCount, onDismiss }: RoadmapTipStripPro
         {roadmapCopy.tip.rightClick}
       </span>
 
-      <span
-        data-testid="roadmap-presence"
-        style={{
-          marginLeft: "auto",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 7,
-          font: '500 11px/1 "JetBrains Mono", ui-monospace, monospace',
-          color: tokens.accent.violetLight,
-        }}
-      >
-        <span
-          aria-hidden
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: 999,
-            background: tokens.accent.violetLight,
-            boxShadow: `0 0 6px ${tokens.accent.violetLight}`,
-          }}
-        />
-        {/*
-          TODO(B2): wire this to a real presence system once one exists.
-          Until then, callers pass `1` so the strip reads "Live · 1 collaborator online"
-          instead of the misleading 12-collaborator number from the design file.
-        */}
-        {roadmapCopy.presence(presenceCount)}
-      </span>
+      <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center" }}>{children}</span>
 
       {onDismiss && (
         <button

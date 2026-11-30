@@ -39,9 +39,9 @@ All three must pass before a pull request is reviewed. CI runs them again, with 
 
 ## Contributor licence agreement
 
-Before your first pull request can be merged, you sign the contributor licence agreement once. A bot comments on the pull request with a link to the text. Read it before you sign.
+Before your first pull request can be merged, you sign the contributor licence agreement ([CLA.md](CLA.md)) once. A bot comments on your first pull request with a link to it; to sign, read it and reply on the pull request with the sentence the bot gives. The bot records your GitHub username and covers every later pull request.
 
-Why it exists: the agreement lets the project ship your contribution in both the free edition and the paid Cloud edition.
+Why it exists: the agreement lets the project ship your contribution in both the free edition and the paid Cloud edition. You keep the copyright in your work.
 
 ## Conduct
 

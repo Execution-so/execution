@@ -33,10 +33,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { SkeletonTableRow } from "@/components/ui/skeleton-screens";
+import { useSearch } from "wouter";
+import { TeamTaskSettings } from "./TeamTaskSettings";
+import { tasksCopy } from "@/lib/copy/tasks";
 import { SettingsCard } from "./SettingsCard";
 import { PaceSays } from "@/components/pace/PaceSays";
 import { EmptyState } from "@/components/ui/empty-state";
-import { tokens } from "@/lib/design-tokens";
+import { TEAM_COLORS, tokens } from "@/lib/design-tokens";
 import { useDensity } from "@/hooks/use-density";
 import { settingsCopy } from "@/lib/copy/settings";
 import { openUpgrade } from "@/edition";
@@ -74,17 +77,6 @@ export interface TeamsPanelProps {
   maxTeams?: number;
 }
 
-// The kit's five mono-tag hues, the only colours in the editorial palette
-// meant to sit as flat swatches. Conveniently a 5-across row, matching the
-// picker's `repeat(5, 24px)` grid (was a 2-row, 10-swatch picker before the
-// sweep; see task-7b-report.md).
-const TEAM_COLORS: string[] = [
-  tokens.monoTag.violet.fg,
-  tokens.monoTag.green.fg,
-  tokens.monoTag.amber.fg,
-  tokens.monoTag.red.fg,
-  tokens.monoTag.neutral.fg,
-];
 
 export function TeamsPanel({ workspaceId, isAdmin, maxTeams = -1 }: TeamsPanelProps) {
   const density = useDensity();
@@ -121,6 +113,11 @@ export function TeamsPanel({ workspaceId, isAdmin, maxTeams = -1 }: TeamsPanelPr
 
   // Per-row Manage expander - single-open at a time.
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
+  const search = useSearch();
+  // Task settings open per team; ?team= (the Tasks page's "Turn on cycles" link) opens one on arrival.
+  const [taskTeamId, setTaskTeamId] = useState<string | null>(
+    () => new URLSearchParams(search).get("team"),
+  );
 
   // Form state shared between create + edit dialogs.
   const [formName, setFormName] = useState("");
@@ -402,6 +399,20 @@ export function TeamsPanel({ workspaceId, isAdmin, maxTeams = -1 }: TeamsPanelPr
                       >
                         {memberCount} {memberCount === 1 ? "member" : "members"}
                       </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={
+                          taskTeamId === team.id
+                            ? tasksCopy.teamSettings.close(team.name)
+                            : tasksCopy.teamSettings.open(team.name)
+                        }
+                        aria-expanded={taskTeamId === team.id}
+                        onClick={() => setTaskTeamId(taskTeamId === team.id ? null : team.id)}
+                        style={{ color: tokens.fg[3] }}
+                      >
+                        {tasksCopy.teamSettings.title}
+                      </Button>
                       {isAdmin && (
                         <div className="flex items-center gap-1 shrink-0">
                           <Button
@@ -449,6 +460,18 @@ export function TeamsPanel({ workspaceId, isAdmin, maxTeams = -1 }: TeamsPanelPr
                         </div>
                       )}
                     </div>
+
+                    {taskTeamId === team.id && (
+                      <div
+                        style={{
+                          padding: "12px 16px 16px",
+                          borderTop: `1px solid ${tokens.border.default}`,
+                          background: tokens.bg.surface,
+                        }}
+                      >
+                        <TeamTaskSettings workspaceId={workspaceId} team={team} isAdmin={isAdmin} />
+                      </div>
+                    )}
 
                     {/* Manage-members expander - admin-only, single-open. */}
                     <AnimatePresence initial={false}>

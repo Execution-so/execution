@@ -13,3 +13,25 @@ export function formatMetricValue(value: number, unit: string): string {
   // default: count
   return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
 }
+
+const CURRENCY_PREFIX: Record<string, string> = { $: "$", usd: "$", "€": "€", eur: "€", "£": "£", gbp: "£" };
+
+/** Whether a Key Result unit is written on each number ("$5", "5%") rather than once after the last one. */
+export function unitOnEachNumber(unit?: string | null): boolean {
+  const u = unit?.trim().toLowerCase() ?? "";
+  return u in CURRENCY_PREFIX || u === "%";
+}
+
+/** A Key Result amount for display: digits grouped, a currency sign in front, "%" attached, any other unit after a space. */
+export function formatKrAmount(value: string | number | null | undefined, unit?: string | null): string {
+  const n = Number(value);
+  const num =
+    value == null || value === "" || Number.isNaN(n)
+      ? String(value ?? "")
+      : new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(n);
+  const u = unit?.trim() ?? "";
+  const prefix = CURRENCY_PREFIX[u.toLowerCase()];
+  if (prefix) return `${prefix}${num}`;
+  if (u === "%") return `${num}%`;
+  return u ? `${num} ${u}` : num;
+}

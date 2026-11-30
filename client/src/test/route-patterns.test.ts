@@ -28,8 +28,9 @@ describe("get_current_focus route-patterns sync", () => {
 
     // App pages are routed through AppRoute (layouts/AppRoute.tsx), the rest through Route.
     // Strategy Rooms are paid, so the public copy has no room route.
-    const expected = ["/plans/:id", "/initiatives/:id", ...(isCloud ? ["/strategy-rooms/:roomId"] : [])];
-    const skipped = ["/invitations/:token"];
+    const expected = ["/plans/:id", "/initiatives/:id", "/roadmap/:id", ...(isCloud ? ["/strategy-rooms/:roomId"] : [])];
+    // /tasks/:key: Pace reads tasks through its own tools; get_current_focus has no task kind.
+    const skipped = ["/invitations/:token", "/tasks/:key"];
 
     for (const expectedPath of expected) {
       expect(clientPaths).toContain(expectedPath);

@@ -4,7 +4,7 @@ import { requireAuth, requireWorkspace, requireEditor } from "../middleware/auth
 import {
   getInitiative,
   getWorkspaceInitiatives,
-  createInitiative,
+  createInitiativeWithKrLinks,
   linkInitiativeToKR,
   unlinkInitiativeFromKR,
   createAuditLog,
@@ -22,6 +22,7 @@ import {
   getInitiativeAssignees,
 } from "../lib/initiatives/assignees";
 import { notifyInitiativeAssigned } from "../lib/notifications/assignment";
+import { initiativeTaskCount } from "../lib/tasks/storage";
 import { findNonWorkspaceMembers } from "../lib/workspace/validate-members";
 import {
   getKeyResultInWorkspace,
@@ -29,6 +30,7 @@ import {
   getInitiativeKrLinksInWorkspace,
   getInitiativesForKeyResultInWorkspace,
   updateInitiativeInWorkspace,
+  InitiativeChangedError,
   deleteInitiativeInWorkspace,
   updateIntegrationInWorkspace,
 } from "../storage-scoped";
@@ -128,6 +130,21 @@ export const updateInitiativeSchema = z.object({
   externalIntegrationType: z.enum(["jira", "linear", "clickup"]).optional().nullable(),
   externalIntegrationId: z.string().optional().nullable(),
   assigneeIds: z.array(z.string().uuid()).optional(),
+  // One-step Key Result swap, applied in the same transaction as the fields.
+  keyResultId: z.string().uuid().optional(),
+  // Undo safety: the values the caller last saw. A mismatch answers 409.
+  expected: z
+    .object({
+      keyResultId: z.string().uuid(),
+      teamId: z.string().uuid(),
+      ownerId: z.string().uuid(),
+      status: z.enum(["not_started", "in_progress", "blocked", "completed", "cancelled"]),
+      progressPercentage: z.number(),
+      startDate: z.string(),
+      endDate: z.string(),
+    })
+    .partial()
+    .optional(),
 });
 
 const addCommentSchema = z.object({
@@ -365,7 +382,7 @@ router.post(
         }
       }
 
-      const initiative = await createInitiative({
+      const initiative = await createInitiativeWithKrLinks({
         workspaceId: req.workspaceId!,
         teamId: resolvedTeamId,
         title: data.title,
@@ -376,12 +393,7 @@ router.post(
         status: data.status,
         externalLink: data.externalLink,
         externalIntegrationType: data.externalIntegrationType,
-      });
-
-      // Link to key results (required — at least one)
-      for (const krId of data.keyResultIds) {
-        await linkInitiativeToKR(initiative.id, krId);
-      }
+      }, data.keyResultIds);
 
       // Add tags if provided
       if (data.tags && data.tags.length > 0) {
@@ -632,13 +644,70 @@ router.patch(
         }
       }
 
-      const { assigneeIds, ...restData } = data;
+      const { assigneeIds, keyResultId, expected, ...restData } = data;
+
+      // R5: every check runs before any write, so a failed request leaves the
+      // old link and the old field values.
+      if (assigneeIds !== undefined && assigneeIds.length > 0) {
+        const nonMembers = await findNonWorkspaceMembers(req.workspaceId!, assigneeIds);
+        if (nonMembers.length > 0) {
+          return res.status(400).json({
+            success: false,
+            error: "One or more users are not members of this workspace",
+          });
+        }
+      }
+      let swapKeyResultId: string | undefined;
+      if (keyResultId !== undefined) {
+        const links = await getInitiativeKrLinksInWorkspace(initiativeId, req.workspaceId!);
+        if (!links.some((l) => l.keyResultId === keyResultId)) {
+          const kr = await getKeyResultInWorkspace(keyResultId, req.workspaceId!);
+          if (!kr) {
+            return res.status(404).json({ success: false, error: "Key Result not found" });
+          }
+          swapKeyResultId = keyResultId;
+        }
+      }
+
+      if (
+        data.progressPercentage !== undefined &&
+        !existing.externalLink &&
+        (await initiativeTaskCount(initiativeId, req.workspaceId!)) > 0
+      ) {
+        return res.status(400).json({ success: false, error: "Progress comes from this initiative's tasks" });
+      }
+
       const updates: any = { ...restData };
       if (data.progressPercentage !== undefined) {
         updates.progressPercentage = String(data.progressPercentage);
       }
+      // Completed means 100%, unless the request names a progress itself.
+      if (data.status === "completed" && existing.status !== "completed" && data.progressPercentage === undefined) {
+        updates.progressPercentage = "100";
+      }
 
-      const initiative = await updateInitiativeInWorkspace(initiativeId, req.workspaceId!, updates);
+      if (swapKeyResultId) {
+        // The old link is still in place, so the old plan and KR narratives resolve.
+        await markPlanNarrativeStaleForEntities("initiative", initiativeId, req.workspaceId!);
+        await markKrNarrativeStaleForEntities("initiative", initiativeId, req.workspaceId!);
+      }
+
+      let updated;
+      try {
+        updated = await updateInitiativeInWorkspace(initiativeId, req.workspaceId!, updates, {
+          keyResultId: swapKeyResultId,
+          expected,
+        });
+      } catch (err) {
+        if (err instanceof InitiativeChangedError) {
+          return res.status(409).json({ success: false, error: "changed" });
+        }
+        throw err;
+      }
+      if (!updated) {
+        return res.status(404).json({ success: false, error: "Initiative not found" });
+      }
+      const { previousKeyResultId, ...initiative } = updated;
 
       await createAuditLog({
         workspaceId: req.workspaceId!,
@@ -648,6 +717,17 @@ router.patch(
         entityId: initiativeId,
         metadata: restData,
       });
+
+      if (swapKeyResultId && previousKeyResultId !== swapKeyResultId) {
+        await createAuditLog({
+          workspaceId: req.workspaceId!,
+          userId: req.user!.id,
+          action: "initiative.key_result_changed",
+          entityType: "initiative",
+          entityId: initiativeId,
+          metadata: { from: previousKeyResultId ?? null, to: swapKeyResultId },
+        });
+      }
 
       if (oldTeamId !== null && data.teamId) {
         await createAuditLog({
@@ -660,20 +740,8 @@ router.patch(
         });
       }
 
-      // Handle assignees if provided. Reject with 400 on non-members.
+      // Handle assignees if provided (membership checked above).
       if (assigneeIds !== undefined) {
-        if (assigneeIds.length > 0) {
-          const nonMembers = await findNonWorkspaceMembers(
-            req.workspaceId!,
-            assigneeIds
-          );
-          if (nonMembers.length > 0) {
-            return res.status(400).json({
-              success: false,
-              error: "One or more users are not members of this workspace",
-            });
-          }
-        }
         const result = await setInitiativeAssignees(
           initiativeId,
           assigneeIds,

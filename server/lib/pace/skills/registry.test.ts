@@ -24,7 +24,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("getWorkspaceSkills", () => {
   it.runIf(isCloud)("includes core, okr-strategy, documents always; gates integrations on connection", async () => {
-    vi.spyOn(storage, "isIntegrationTypeConnected").mockImplementation(
+    vi.spyOn(storage, "isNativeIntegrationConnected").mockImplementation(
       async (_ws: string, type: string) => type === "linear",
     );
     vi.spyOn(storage, "getGithubInstallationByWorkspace").mockResolvedValue(undefined as any);
@@ -38,7 +38,7 @@ describe("getWorkspaceSkills", () => {
   });
 
   it("includes github when an installation row exists", async () => {
-    vi.spyOn(storage, "isIntegrationTypeConnected").mockResolvedValue(false);
+    vi.spyOn(storage, "isNativeIntegrationConnected").mockResolvedValue(false);
     vi.spyOn(storage, "getGithubInstallationByWorkspace").mockResolvedValue({ id: "i1" } as any);
 
     const names = (await getWorkspaceSkills("ws1")).map((s) => s.name);
@@ -46,7 +46,7 @@ describe("getWorkspaceSkills", () => {
   });
 
   it.runIf(isCloud)("fails OPEN to the full static skill set when resolution throws", async () => {
-    vi.spyOn(storage, "isIntegrationTypeConnected").mockRejectedValue(new Error("db down"));
+    vi.spyOn(storage, "isNativeIntegrationConnected").mockRejectedValue(new Error("db down"));
     vi.spyOn(storage, "getGithubInstallationByWorkspace").mockRejectedValue(new Error("db down"));
 
     const names = (await getWorkspaceSkills("ws1")).map((s) => s.name);

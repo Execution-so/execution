@@ -1,5 +1,7 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toDateOnly } from "@/lib/date-only";
+import { canMoveRows, rowKeyAtPoint } from "@/components/roadmap/row-actions";
+import type { RoadmapGroupBy } from "@shared/roadmaps";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -21,6 +23,8 @@ export interface DragState {
   currentStartDate: string; // proposed dates during drag
   currentEndDate: string;
   offsetPx: number; // pointer offset from bar left edge (for move mode)
+  /** Another row under the pointer that a drop would move the initiative to (R2); null over its own row or outside every row. */
+  targetRowKey: string | null;
   /** Set by Roadmap.tsx for an arrow-key move waiting to be saved, never by this hook. */
   keyboard?: boolean;
 }
@@ -102,8 +106,18 @@ interface UseDragTimelineOptions {
   columns: DragColumn[];
   columnWidth: number;
   viewMode: "month" | "quarter";
-  onDragEnd: (initiativeId: string, startDate: string, endDate: string) => void;
+  /** targetRowKey: the other row the bar was dropped on, else null (dates only). */
+  onDragEnd: (initiativeId: string, startDate: string, endDate: string, targetRowKey: string | null) => void;
+  /** The roadmap's grouping; rows are drop targets only where canMoveRows allows it. */
+  groupBy?: RoadmapGroupBy;
+  /** False for a viewer or a sync-locked bar: no row change from its drag. */
+  canMoveRow?: (initiativeId: string) => boolean;
 }
+
+type RowRect = { key: string; top: number; bottom: number };
+/** Measured at drag start (R2). crossed: the pointer has been over another row (DS17). */
+/** `rows` are viewport rects at drag start; `scrollY` is the page scroll then, so a scroll mid drag is allowed for (I1). */
+type RowDrag = { rows: RowRect[]; origin: string | null; startX: number; scrollY: number; crossed: boolean; outside: boolean };
 
 interface UseDragTimelineReturn {
   dragState: DragState | null;
@@ -127,6 +141,8 @@ export function useDragTimeline({
   columnWidth,
   viewMode,
   onDragEnd,
+  groupBy,
+  canMoveRow,
 }: UseDragTimelineOptions): UseDragTimelineReturn {
   const [dragState, setDragState] = useState<DragState | null>(null);
 
@@ -137,12 +153,15 @@ export function useDragTimeline({
   const columnWidthRef = useRef(columnWidth);
   const viewModeRef = useRef(viewMode);
   const onDragEndRef = useRef(onDragEnd);
+  const rowDragRef = useRef<RowDrag | null>(null);
+  const rowRulesRef = useRef({ groupBy, canMoveRow });
 
   // Keep refs in sync
   columnsRef.current = columns;
   columnWidthRef.current = columnWidth;
   viewModeRef.current = viewMode;
   onDragEndRef.current = onDragEnd;
+  rowRulesRef.current = { groupBy, canMoveRow };
 
   const getSnapMode = useCallback((): "day" | "week" => {
     return viewModeRef.current === "month" ? "day" : "week";
@@ -186,7 +205,20 @@ export function useDragTimeline({
         currentStartDate: startDate,
         currentEndDate: endDate,
         offsetPx,
+        targetRowKey: null,
       };
+
+      // Only a move drag of a bar that may change rows, in a grouping that has row moves, targets rows (DS17).
+      const { groupBy: g, canMoveRow: may } = rowRulesRef.current;
+      const rowsOn = mode === "move" && !!g && canMoveRows(g) && (may?.(initiativeId) ?? true);
+      // Folded rows are not drop targets (DS17).
+      const rows = rowsOn
+        ? Array.from(document.querySelectorAll<HTMLElement>("[data-row-key]:not([data-row-folded])"), (el) => {
+            const r = el.getBoundingClientRect();
+            return { key: el.dataset.rowKey!, top: r.top, bottom: r.bottom };
+          })
+        : [];
+      rowDragRef.current = { rows, origin: rowKeyAtPoint(e.clientY, rows), startX: e.clientX, scrollY: window.scrollY, crossed: false, outside: false };
 
       dragRef.current = state;
       setDragState(state);
@@ -194,96 +226,135 @@ export function useDragTimeline({
     [getTimelineRect],
   );
 
-  const onPointerMove = useCallback(
-    (e: React.PointerEvent) => {
-      const current = dragRef.current;
-      if (!current) return;
+  // The last pointer position, so pointer up can apply one a pending frame had not drawn yet (I1).
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
 
-      // Throttle via requestAnimationFrame
-      if (rafRef.current !== null) return;
+  const applyPointer = useCallback(
+    (clientX: number, clientY: number) => {
+      const drag = dragRef.current;
+      if (!drag) return;
 
-      const clientX = e.clientX;
+      const rect = getTimelineRect();
+      if (!rect) return;
 
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = null;
-        const drag = dragRef.current;
-        if (!drag) return;
+      const cols = columnsRef.current;
+      const colW = columnWidthRef.current;
+      const snap = getSnapMode();
+      const pointerXInTimeline = clientX - rect.left;
 
-        const rect = getTimelineRect();
-        if (!rect) return;
+      let newStart: Date;
+      let newEnd: Date;
 
-        const cols = columnsRef.current;
-        const colW = columnWidthRef.current;
-        const snap = getSnapMode();
-        const pointerXInTimeline = clientX - rect.left;
+      if (drag.mode === "move") {
+        // The pointer is at the bar's left edge + offsetPx
+        const barLeftPx = pointerXInTimeline - drag.offsetPx;
+        const origStart = new Date(drag.originalStartDate);
+        const origEnd = new Date(drag.originalEndDate);
+        const durationMs = origEnd.getTime() - origStart.getTime();
 
-        let newStart: Date;
-        let newEnd: Date;
+        newStart = pixelToDate(barLeftPx, cols, colW, snap);
+        newEnd = new Date(newStart.getTime() + durationMs);
+        newEnd.setHours(0, 0, 0, 0);
+      } else if (drag.mode === "resize-left") {
+        newStart = pixelToDate(pointerXInTimeline, cols, colW, snap);
+        newEnd = new Date(drag.originalEndDate);
+        newEnd.setHours(0, 0, 0, 0);
+      } else {
+        // resize-right
+        newStart = new Date(drag.originalStartDate);
+        newStart.setHours(0, 0, 0, 0);
+        newEnd = pixelToDate(pointerXInTimeline, cols, colW, snap);
+      }
 
-        if (drag.mode === "move") {
-          // The pointer is at the bar's left edge + offsetPx
-          const barLeftPx = pointerXInTimeline - drag.offsetPx;
-          const origStart = new Date(drag.originalStartDate);
-          const origEnd = new Date(drag.originalEndDate);
-          const durationMs = origEnd.getTime() - origStart.getTime();
-
-          newStart = pixelToDate(barLeftPx, cols, colW, snap);
-          newEnd = new Date(newStart.getTime() + durationMs);
-          newEnd.setHours(0, 0, 0, 0);
-        } else if (drag.mode === "resize-left") {
-          newStart = pixelToDate(pointerXInTimeline, cols, colW, snap);
-          newEnd = new Date(drag.originalEndDate);
-          newEnd.setHours(0, 0, 0, 0);
-        } else {
-          // resize-right
-          newStart = new Date(drag.originalStartDate);
-          newStart.setHours(0, 0, 0, 0);
-          newEnd = pixelToDate(pointerXInTimeline, cols, colW, snap);
+      // Enforce minimum 1-day duration
+      if (newEnd.getTime() - newStart.getTime() < ONE_DAY_MS) {
+        if (drag.mode === "resize-left") {
+          newStart = new Date(newEnd.getTime() - ONE_DAY_MS);
+        } else if (drag.mode === "resize-right") {
+          newEnd = new Date(newStart.getTime() + ONE_DAY_MS);
         }
+        // For "move" mode, duration is preserved so this shouldn't trigger
+      }
 
-        // Enforce minimum 1-day duration
-        if (newEnd.getTime() - newStart.getTime() < ONE_DAY_MS) {
-          if (drag.mode === "resize-left") {
-            newStart = new Date(newEnd.getTime() - ONE_DAY_MS);
-          } else if (drag.mode === "resize-right") {
-            newEnd = new Date(newStart.getTime() + ONE_DAY_MS);
-          }
-          // For "move" mode, duration is preserved so this shouldn't trigger
-        }
+      const newStartISO = toDateOnly(newStart);
+      const newEndISO = toDateOnly(newEnd);
 
-        const newStartISO = toDateOnly(newStart);
-        const newEndISO = toDateOnly(newEnd);
+      // R12: the dates stay exactly as they were until the pointer has moved sideways by one snap step.
+      const rd = rowDragRef.current;
+      const col = cols[0];
+      const dayPx = col ? colW / Math.max(1, Math.round((col.end.getTime() - col.start.getTime()) / ONE_DAY_MS)) : 0;
+      // Bar moves only; a resize follows the pointer as before (ruling F2-a).
+      const still = drag.mode === "move" && rd !== null && Math.abs(clientX - rd.startX) < dayPx * (snap === "week" ? 7 : 1);
+      const startISO = still ? drag.originalStartDate : newStartISO;
+      const endISO = still ? drag.originalEndDate : newEndISO;
 
-        // Only update state if dates actually changed
-        if (
-          drag.currentStartDate !== newStartISO ||
-          drag.currentEndDate !== newEndISO
-        ) {
-          const updated: DragState = {
-            ...drag,
-            currentStartDate: newStartISO,
-            currentEndDate: newEndISO,
-          };
-          dragRef.current = updated;
-          setDragState(updated);
-        }
-      });
+      let targetRowKey: string | null = null;
+      if (rd && rd.rows.length) {
+        const under = rowKeyAtPoint(clientY + window.scrollY - rd.scrollY, rd.rows);
+        if (under && under !== rd.origin) rd.crossed = true;
+        rd.outside = under === null;
+        targetRowKey = under !== rd.origin ? under : null;
+      }
+
+      // Only update state if something changed
+      if (
+        drag.currentStartDate !== startISO ||
+        drag.currentEndDate !== endISO ||
+        drag.targetRowKey !== targetRowKey
+      ) {
+        const updated: DragState = {
+          ...drag,
+          currentStartDate: startISO,
+          currentEndDate: endISO,
+          targetRowKey,
+        };
+        dragRef.current = updated;
+        setDragState(updated);
+      }
     },
     [getTimelineRect, getSnapMode],
   );
 
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent) => {
+      if (!dragRef.current) return;
+      lastPointRef.current = { x: e.clientX, y: e.clientY };
+
+      // Throttle via requestAnimationFrame
+      if (rafRef.current !== null) return;
+
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        const p = lastPointRef.current;
+        if (p) applyPointer(p.x, p.y);
+      });
+    },
+    [applyPointer],
+  );
+
   const onPointerUp = useCallback(() => {
-    // Cancel any pending rAF
+    // Apply the last position now: a pending frame may not have drawn it (I1), and a wheel
+    // scroll with no pointer move changes the row under the pointer.
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    const p = lastPointRef.current;
+    if (p) applyPointer(p.x, p.y);
 
     const drag = dragRef.current;
+    const rd = rowDragRef.current;
     if (!drag) return;
+    dragRef.current = null;
+    rowDragRef.current = null;
+    lastPointRef.current = null;
+    setDragState(null);
 
-    // Fire callback only if dates changed
+    // DS17: crossed into another row, then dropped outside every row: cancel.
+    if (rd?.crossed && rd.outside) return;
+    // Fire callback only if the row or the dates changed
     if (
+      drag.targetRowKey !== null ||
       drag.currentStartDate !== drag.originalStartDate ||
       drag.currentEndDate !== drag.originalEndDate
     ) {
@@ -291,12 +362,10 @@ export function useDragTimeline({
         drag.initiativeId,
         drag.currentStartDate,
         drag.currentEndDate,
+        drag.targetRowKey,
       );
     }
-
-    dragRef.current = null;
-    setDragState(null);
-  }, []);
+  }, [applyPointer]);
 
   const cancelDrag = useCallback(() => {
     if (rafRef.current !== null) {
@@ -304,8 +373,23 @@ export function useDragTimeline({
       rafRef.current = null;
     }
     dragRef.current = null;
+    rowDragRef.current = null;
     setDragState(null);
   }, []);
+
+  // Escape drops a pointer drag: the bar returns, nothing saves. Capture phase and preventDefault,
+  // so the drag is the topmost layer and the docked panel ignores this Escape (DS15).
+  const dragging = dragState !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      cancelDrag();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [dragging, cancelDrag]);
 
   return { dragState, startDrag, onPointerMove, onPointerUp, cancelDrag };
 }

@@ -25,6 +25,7 @@ import { integrations, workspaceIntegrationKnowledge } from "@shared/schema";
 import { paceKnowledgeScopeFilter } from "../lib/pace/knowledge/scope-filter";
 import { getIntegrationCatalogForWorkspace, getIntegrationCatalogCount } from "../lib/integrations/catalog/catalog-store";
 import type { CatalogListResponse } from "@shared/integration-catalog";
+import { clientIp } from "../middleware/rate-limit";
 
 /**
  * After OAuth, fetch metadata (teams, projects, channels) from the provider
@@ -221,7 +222,7 @@ oauthCallbackRouter.get("/:type", async (req: Request, res: Response) => {
             integrationName: type.charAt(0).toUpperCase() + type.slice(1),
             reconnect: isReconnect,
           },
-          ipAddress: req.ip,
+          ipAddress: clientIp(req),
         });
       } catch (auditErr) {
         console.error("[Integrations] Failed to write audit log on connect:", auditErr);
@@ -508,7 +509,7 @@ router.delete("/:id", requireAdmin, async (req: Request, res: Response) => {
           integrationName: integration.integrationName,
           connectedAt: integration.createdAt,
         },
-        ipAddress: req.ip,
+        ipAddress: clientIp(req),
       });
     } catch (auditErr) {
       console.error("[Integrations] Failed to write audit log on disconnect:", auditErr);

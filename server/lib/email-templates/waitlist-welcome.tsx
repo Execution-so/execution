@@ -11,7 +11,7 @@ function WaitlistWelcomeEmail({ email: _email }: WaitlistWelcomeProps) {
   return (
     <Html>
       <Head />
-      <Body style={{ background: "#FBFAF8", color: "#4A453F", fontFamily: "Inter, system-ui, sans-serif" }}>
+      <Body style={{ background: "#FBFAF8", color: "#4A453F", fontFamily: "'Hanken Grotesk', system-ui, sans-serif" }}>
         <Container style={{ padding: "32px 24px", maxWidth: 560 }}>
           <Img
             src={`${appUrl}/logo-email.png`}
@@ -25,7 +25,7 @@ function WaitlistWelcomeEmail({ email: _email }: WaitlistWelcomeProps) {
               fontSize: 24,
               fontWeight: 600,
               color: "#1C1A17",
-              fontFamily: "'Instrument Serif', Georgia, serif",
+              fontFamily: "'Gloock', Georgia, serif",
               margin: "0 0 16px",
             }}
           >

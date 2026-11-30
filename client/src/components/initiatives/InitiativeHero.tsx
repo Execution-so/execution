@@ -70,7 +70,7 @@ export function InitiativeHero(props: Props) {
         <div className="flex-1 min-w-0">
         <h1
           className="line-clamp-2"
-          style={{ font: "600 24px/1.3 Inter, system-ui, sans-serif", color: tokens.fg[1] }}
+          style={{ font: "600 24px/1.3 var(--sans)", color: tokens.fg[1] }}
         >
           {initiative.title}
         </h1>
@@ -101,7 +101,7 @@ export function InitiativeHero(props: Props) {
             >
               <span
                 style={{
-                  font: '600 9px/1 "JetBrains Mono", monospace',
+                  font: '600 9px/1 var(--mono)',
                   letterSpacing: "0.1em",
                   textTransform: "uppercase",
                   color: tokens.accent.violetLight,
@@ -179,7 +179,7 @@ export function InitiativeHero(props: Props) {
             data-testid="initiative-description"
             className="mt-3 whitespace-pre-wrap"
             style={{
-              font: "400 14px/1.55 Inter, system-ui, sans-serif",
+              font: "400 14px/1.55 var(--sans)",
               color: tokens.fg[3],
               maxWidth: "70ch",
             }}

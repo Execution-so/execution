@@ -149,7 +149,25 @@ describe("QuickStart", () => {
     expect(screen.getByRole("button", { name: copy.github.connect })).toBeDisabled();
     expect(screen.getByText(copy.github.afterKeyResults)).toBeInTheDocument();
     expect(screen.getByText(copy.pullRequests.waiting)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: copy.back })).toHaveAttribute("href", "/onboarding");
+    expect(screen.getByRole("link", { name: copy.back })).toHaveAttribute("href", "/onboarding?interview=1");
+  });
+
+  it.each([
+    [true, copy.interview],
+    [false, copy.sampleData],
+  ])("on a self-hosted server, where it opens first, the other way in fits the AI key (key: %s)", async (aiConfigured, label) => {
+    serve(listOf());
+    server.use(
+      http.get("*/api/onboarding/config", () =>
+        HttpResponse.json({
+          success: true,
+          data: { connectReadingEnabled: false, composioConnectEnabled: false, signalEngineEnabled: false, sampleDataAvailable: true, aiConfigured },
+        }),
+      ),
+    );
+    show();
+    expect(await screen.findByRole("link", { name: label })).toHaveAttribute("href", "/onboarding?interview=1");
+    expect(screen.queryByRole("link", { name: copy.back })).toBeNull();
   });
 
   it("saves the rows that were written, as numbers, then shows the plan and opens GitHub", async () => {

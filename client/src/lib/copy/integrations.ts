@@ -34,6 +34,10 @@ export const integrationsCopy = {
       "Leave this empty to create the app under your own account. To create it under an organization you own, type the organization's name as it shows in its GitHub address.",
     badOrganization: "That is not a GitHub organization name.",
     create: "Create the GitHub App",
+    // GitHub can ask for a password or passkey first, and the app form may not
+    // follow it (seen on the 2026-11-30 first run test).
+    confirmHint:
+      "GitHub may first ask you to confirm access. If it then shows no app form, come back here and press Create the GitHub App again.",
     creating: "Opening GitHub",
     failed: "The form for GitHub could not be made. Try again?",
     signInAgain: "Sign out and sign in again, then create the GitHub App.",

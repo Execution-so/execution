@@ -76,7 +76,7 @@ export function InitiativeCardMobile({ initiative, team, drift, onClick }: Initi
         <div style={{ minWidth: 0, flex: 1 }}>
           <div
             style={{
-              font: '600 14px/1.3 Inter, system-ui, sans-serif',
+              font: '600 14px/1.3 var(--sans)',
               color: tokens.fg[1],
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -89,7 +89,7 @@ export function InitiativeCardMobile({ initiative, team, drift, onClick }: Initi
           {initiative.description && (
             <div
               style={{
-                font: '400 12px/1.4 Inter, system-ui, sans-serif',
+                font: '400 12px/1.4 var(--sans)',
                 color: tokens.fg.muted,
                 marginTop: 4,
                 display: "-webkit-box",
@@ -107,7 +107,7 @@ export function InitiativeCardMobile({ initiative, team, drift, onClick }: Initi
           dot
           style={{
             padding: "3px 8px",
-            font: '600 10px/1 "JetBrains Mono", ui-monospace, monospace',
+            font: '600 10px/1 var(--mono)',
             letterSpacing: "0.06em",
             textTransform: "uppercase",
             flexShrink: 0,
@@ -128,7 +128,7 @@ export function InitiativeCardMobile({ initiative, team, drift, onClick }: Initi
               borderRadius: 4,
               background: tokens.monoTag.violet.bg,
               border: `1px solid ${tokens.monoTag.violet.border}`,
-              font: '500 10px/1 Inter, system-ui, sans-serif',
+              font: '500 10px/1 var(--sans)',
               color: tokens.monoTag.violet.fg,
             }}
           >
@@ -156,7 +156,7 @@ export function InitiativeCardMobile({ initiative, team, drift, onClick }: Initi
               borderRadius: 4,
               background: tokens.bg.subtle,
               border: `1px solid ${tokens.border.subtle}`,
-              font: '500 10px/1 Inter, system-ui, sans-serif',
+              font: '500 10px/1 var(--sans)',
               color: tokens.fg[3],
               maxWidth: 200,
               overflow: "hidden",
@@ -174,7 +174,7 @@ export function InitiativeCardMobile({ initiative, team, drift, onClick }: Initi
         {initiative.endDate && (
           <span
             style={{
-              font: '500 11px/1 Inter, system-ui, sans-serif',
+              font: '500 11px/1 var(--sans)',
               color: tokens.fg[4],
             }}
           >
@@ -189,7 +189,7 @@ export function InitiativeCardMobile({ initiative, team, drift, onClick }: Initi
         </div>
         <span
           style={{
-            font: '600 11px/1 "JetBrains Mono", ui-monospace, monospace',
+            font: '600 11px/1 var(--mono)',
             color: tokens.fg[3],
             minWidth: 30,
             textAlign: "right",

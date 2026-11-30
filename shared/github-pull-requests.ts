@@ -61,5 +61,7 @@ export interface PullRequestSuggestion {
 export interface PullRequestSuggestResult {
   /** How many unsorted pull requests Pace was shown. */
   asked: number;
+  /** How many more unsorted pull requests wait past that batch, for the next ask. */
+  unread: number;
   suggestions: PullRequestSuggestion[];
 }

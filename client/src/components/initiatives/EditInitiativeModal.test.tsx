@@ -187,24 +187,24 @@ describe("EditInitiativeModal", () => {
     });
   });
 
-  it("Changing the linked KR fires unlink-then-link", async () => {
-    let unlinkedKr: string | null = null;
-    let linkedKr: string | null = null;
+  it("Changing the linked KR sends one PATCH with keyResultId and no link-kr request", async () => {
+    let patched: Record<string, unknown> | null = null;
+    let patchCount = 0;
+    let linkRequests = 0;
     server.use(
-      http.delete(
-        "/api/workspaces/:wsId/initiatives/:id/link-kr/:krId",
-        ({ params }) => {
-          unlinkedKr = params.krId as string;
-          return HttpResponse.json({ success: true });
-        },
-      ),
-      http.post(
-        "/api/workspaces/:wsId/initiatives/:id/link-kr/:krId",
-        ({ params }) => {
-          linkedKr = params.krId as string;
-          return HttpResponse.json({ success: true });
-        },
-      ),
+      http.patch("/api/workspaces/:wsId/initiatives/:id", async ({ request }) => {
+        patchCount += 1;
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ success: true, data: { initiative: {} } });
+      }),
+      http.delete("/api/workspaces/:wsId/initiatives/:id/link-kr/:krId", () => {
+        linkRequests += 1;
+        return HttpResponse.json({ success: true });
+      }),
+      http.post("/api/workspaces/:wsId/initiatives/:id/link-kr/:krId", () => {
+        linkRequests += 1;
+        return HttpResponse.json({ success: true });
+      }),
     );
 
     renderWithProviders(<EditInitiativeModal {...baseProps} />, {
@@ -222,9 +222,10 @@ describe("EditInitiativeModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
     await waitFor(() => {
-      expect(unlinkedKr).toBe("kr-current");
-      expect(linkedKr).toBe("kr-other");
+      expect(patchCount).toBe(1);
+      expect(patched).toEqual({ keyResultId: "kr-other" });
     });
+    expect(linkRequests).toBe(0);
   });
 
   it("handles null initialDescription gracefully (no crash)", async () => {

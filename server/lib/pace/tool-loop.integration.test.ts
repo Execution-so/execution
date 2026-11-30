@@ -4,7 +4,10 @@ import type Anthropic from "@anthropic-ai/sdk";
 
 // Mock the schema imports (tables) — they're just symbols used as identifiers
 // in the insert calls; we don't need them to actually do anything.
-vi.mock("@shared/schema", () => ({
+vi.mock("@shared/schema", async (importOriginal) => ({
+  // The real module first (shared/roadmaps.ts, shared/tasks.ts and the task
+  // storage read enums and tables at load), then the stubbed tables the writes assert on.
+  ...(await importOriginal<typeof import("@shared/schema")>()),
   plans: { _table: "plans" },
   objectives: { _table: "objectives" },
   keyResults: { _table: "keyResults" },
@@ -1047,12 +1050,13 @@ describe("Phase 4 read tools — end-to-end through runToolLoop", () => {
     // Arrange Linear side: getIntegrationByType already defaults to `{ status: "active" }`
     // from the top-of-file vi.mock factory (see Phase 3 comment at line ~64).
     // getFreshCredentials already defaults to `{ access_token: "tok_stub" }` (top of file).
-    // Stub the Linear GraphQL fetch to return one issue.
+    // Stub the Linear GraphQL fetch to return one issue. A text query goes to
+    // Linear's searchIssues field, so the stub answers in that shape.
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       new Response(
         JSON.stringify({
           data: {
-            issues: {
+            searchIssues: {
               nodes: [
                 {
                   id: "lin_1",

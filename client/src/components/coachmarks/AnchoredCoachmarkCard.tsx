@@ -246,7 +246,7 @@ export function AnchoredCoachmarkCard(props: AnchoredCoachmarkCardProps) {
           borderRadius: 12,
           overflow: "hidden",
           boxShadow: tokens.gradient.primaryShadow,
-          fontFamily: "Inter, system-ui, sans-serif",
+          fontFamily: "var(--sans)",
         }}
       >
         <div aria-hidden style={{ height: 2, background: tokens.gradient.primary }} />
@@ -255,7 +255,7 @@ export function AnchoredCoachmarkCard(props: AnchoredCoachmarkCardProps) {
             <div
               data-testid={`${testIdPrefix}-step-counter`}
               style={{
-                font: '600 10.5px/1 "JetBrains Mono", ui-monospace, monospace',
+                font: '600 10.5px/1 var(--mono)',
                 letterSpacing: "0.12em",
                 textTransform: "uppercase",
                 backgroundImage: tokens.gradient.primary,
@@ -270,12 +270,12 @@ export function AnchoredCoachmarkCard(props: AnchoredCoachmarkCardProps) {
           )}
           <h2
             id={`${testIdPrefix}-title`}
-            style={{ font: '600 16px/1.3 Inter, system-ui, sans-serif', color: tokens.fg[1], margin: "0 0 6px" }}
+            style={{ font: '600 16px/1.3 var(--sans)', color: tokens.fg[1], margin: "0 0 6px" }}
           >
             {title}
           </h2>
           <p
-            style={{ font: '400 13px/1.5 Inter, system-ui, sans-serif', color: tokens.fg[3], margin: "0 0 16px" }}
+            style={{ font: '400 13px/1.5 var(--sans)', color: tokens.fg[3], margin: "0 0 16px" }}
           >
             {body}
           </p>
@@ -287,7 +287,7 @@ export function AnchoredCoachmarkCard(props: AnchoredCoachmarkCardProps) {
               style={{
                 display: "inline-block",
                 marginBottom: 12,
-                font: '500 12px/1 Inter, system-ui, sans-serif',
+                font: '500 12px/1 var(--sans)',
                 color: tokens.fg[4],
                 textDecoration: "underline",
               }}
@@ -304,7 +304,7 @@ export function AnchoredCoachmarkCard(props: AnchoredCoachmarkCardProps) {
                 onClick={dismiss}
                 style={{
                   background: "transparent", border: "none", color: tokens.fg[4],
-                  font: '500 13px/1 Inter, system-ui, sans-serif', cursor: "pointer", padding: "6px 0",
+                  font: '500 13px/1 var(--sans)', cursor: "pointer", padding: "6px 0",
                 }}
               >
                 {secondaryLabel}
@@ -319,7 +319,7 @@ export function AnchoredCoachmarkCard(props: AnchoredCoachmarkCardProps) {
                 background: tokens.gradient.primary,
                 boxShadow: tokens.gradient.primaryShadow,
                 color: tokens.bg.canvas, border: "none", borderRadius: 8,
-                padding: "8px 14px", font: '600 13px/1 Inter, system-ui, sans-serif', cursor: "pointer",
+                padding: "8px 14px", font: '600 13px/1 var(--sans)', cursor: "pointer",
               }}
             >
               {primaryLabel}

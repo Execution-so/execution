@@ -60,8 +60,4 @@ describe("design-tokens: the JS mirror of the editorial kit (E1, T3)", () => {
       expect(KIT_HEXES.has(value.toUpperCase()), `${path} ${value} is not in editorial.css`).toBe(true);
     }
   });
-
-  it("exposes the serif family", () => {
-    expect(tokens.font.serif).toContain("Instrument Serif");
-  });
 });

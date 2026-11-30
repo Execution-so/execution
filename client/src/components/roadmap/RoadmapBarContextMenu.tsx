@@ -24,6 +24,8 @@ interface RoadmapBarContextMenuProps {
   onEdit: () => void;
   /** Called when the user clicks "Open detail". */
   onOpenDetail: () => void;
+  /** "Move to row…"; absent (no item) for a viewer, a sync-locked bar or a grouping with no row moves. */
+  onMoveToRow?: () => void;
   /** The roadmap bar element - rendered as the context menu trigger (asChild). */
   children: React.ReactNode;
 }
@@ -53,6 +55,7 @@ export function RoadmapBarContextMenu({
   onAddDependency,
   onEdit,
   onOpenDetail,
+  onMoveToRow,
   children,
 }: RoadmapBarContextMenuProps) {
   const { data: deps = [] } = useInitiativeDependencies(workspaceId);
@@ -120,6 +123,12 @@ export function RoadmapBarContextMenu({
         >
           {roadmapCopy.keyboard.addDependency}
         </ContextMenuItem>
+
+        {onMoveToRow && (
+          <ContextMenuItem onSelect={onMoveToRow} className="cursor-pointer">
+            {roadmapCopy.rowMove.menuItem}
+          </ContextMenuItem>
+        )}
 
         <ContextMenuItem onSelect={onEdit} className="cursor-pointer">
           Edit…

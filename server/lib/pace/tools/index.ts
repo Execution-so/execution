@@ -6,6 +6,8 @@ import { updateStepTool } from "./update-step";
 import { checkPlanOverlapTool } from "./check-plan-overlap";
 import { createOkrTool } from "./create-okr";
 import { createInitiativeTool } from "./create-initiative";
+import { createTaskTool } from "./create-task";
+import { listTasksTool } from "./list-tasks";
 import { updateOkrStatusTool } from "./update-okr-status";
 import { captureDecisionTool } from "./capture-decision";
 import { inviteTeamMemberTool } from "./invite-team-member";
@@ -34,6 +36,7 @@ export const paceTools: AnyPaceTool[] = [
   checkPlanOverlapTool as AnyPaceTool,
   createOkrTool as AnyPaceTool,
   createInitiativeTool as AnyPaceTool,
+  createTaskTool as AnyPaceTool,
   updateOkrStatusTool as AnyPaceTool,
   captureDecisionTool as AnyPaceTool,
   inviteTeamMemberTool as AnyPaceTool,
@@ -48,6 +51,7 @@ export const paceTools: AnyPaceTool[] = [
   getKrDetailsTool as AnyPaceTool,
   getRecentCheckinsTool as AnyPaceTool,
   getDriftFindingsTool as AnyPaceTool,
+  listTasksTool as AnyPaceTool,
   searchJiraIssuesTool as AnyPaceTool,
   searchLinearIssuesTool as AnyPaceTool,
   // search_slack_channels, when the edition connects Slack.

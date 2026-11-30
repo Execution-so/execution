@@ -52,7 +52,7 @@ export function PhaseDot({ status, label, idx, total }: PhaseDotProps) {
       </div>
       <div
         style={{
-          font: '500 10.5px/1.2 "JetBrains Mono"',
+          font: '500 10.5px/1.2 var(--mono)',
           letterSpacing: "0.08em",
           textTransform: "uppercase",
           color: isActive ? tokens.accent.violet : tokens.fg.muted,

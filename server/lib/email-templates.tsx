@@ -50,7 +50,7 @@ export const baseStyle = {
     fontSize: "20px",
     fontWeight: "600" as const,
     color: "#1C1A17",
-    fontFamily: "'Instrument Serif', Georgia, serif",
+    fontFamily: "'Gloock', Georgia, serif",
     margin: "0 0 8px 0",
   },
   text: {

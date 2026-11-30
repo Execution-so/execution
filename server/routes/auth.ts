@@ -28,14 +28,17 @@ import { initializeTrial } from "../lib/billing/trial-manager";
 import {
   isInvitationRequired,
   isSignupOpen,
+  closesAfterFirstAccount,
   isValidInvitationCode,
   SIGNUP_CLOSED_MESSAGE,
 } from "../lib/invitation-code";
 import { requireAuth } from "../middleware/auth";
 import {
   loginLimiter,
+  loginEmailLimiter,
   signupLimiter,
   passwordResetLimiter,
+  passwordResetEmailLimiter,
   tokenSubmitLimiter,
 } from "../middleware/rate-limit";
 import { sendEmail, isEmailConfigured } from "../lib/email";
@@ -89,11 +92,14 @@ const loginSchema = z.object({
  */
 router.get("/signup-options", async (_req: Request, res: Response) => {
   try {
+    const signupOpen = await isSignupOpen();
     res.json({
       success: true,
       data: {
         invitationRequired: isInvitationRequired(),
-        signupOpen: await isSignupOpen(),
+        signupOpen,
+        // A self-hosted server with no account yet: its first visitor signs up.
+        noAccountYet: signupOpen && closesAfterFirstAccount(),
         emailConfigured: isEmailConfigured(),
       },
     });
@@ -272,7 +278,7 @@ router.post("/signup", signupLimiter, async (req: Request, res: Response) => {
  * POST /api/auth/login
  * Authenticate user and return tokens
  */
-router.post("/login", loginLimiter, async (req: Request, res: Response) => {
+router.post("/login", loginLimiter, loginEmailLimiter, async (req: Request, res: Response) => {
   try {
     const validation = loginSchema.safeParse(req.body);
     if (!validation.success) {
@@ -603,7 +609,7 @@ router.post("/verify-email", tokenSubmitLimiter, async (req: Request, res: Respo
  * POST /api/auth/forgot-password
  * Send password reset email (always returns success to prevent email enumeration)
  */
-router.post("/forgot-password", passwordResetLimiter, async (req: Request, res: Response) => {
+router.post("/forgot-password", passwordResetLimiter, passwordResetEmailLimiter, async (req: Request, res: Response) => {
   try {
     const { email } = req.body;
     if (!email) {

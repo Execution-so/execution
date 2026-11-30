@@ -95,7 +95,7 @@ export const Button = (props: ButtonProps) => {
     alignItems: "center",
     gap: 8,
     borderRadius: 10,
-    fontFamily: "Inter",
+    fontFamily: "var(--sans)",
     fontWeight: 600,
     cursor: "pointer",
     textDecoration: "none",
@@ -167,7 +167,7 @@ export const Pill = ({ children, tone = "violet", dot = true, style, ...rest }: 
         background: t.bg,
         border: `1px solid ${t.br}`,
         color: t.fg,
-        font: '500 10px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+        font: '500 10px/1 var(--mono)',
         letterSpacing: ".11em",
         textTransform: "uppercase",
         whiteSpace: "nowrap",
@@ -191,7 +191,7 @@ export const MonoTag = ({ children, color = tokens.accent.violetLight, style = {
     {...rest}
     style={{
       borderRadius: 4,
-      font: '500 10px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+      font: '500 10px/1 var(--mono)',
       color,
       letterSpacing: ".11em",
       textTransform: "uppercase",
@@ -215,7 +215,7 @@ export const SectionLabel = ({ children }: { children?: ReactNode }) => (
     />
     <span
       style={{
-        font: '600 12px/1 "JetBrains Mono", monospace',
+        font: '600 12px/1 var(--mono)',
         letterSpacing: "0.08em",
         color: tokens.accent.violetLight,
         textTransform: "uppercase",
@@ -286,7 +286,7 @@ export function RailLabel({
   return (
     <Component
       style={{
-        font: '600 10.5px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+        font: '600 10.5px/1 var(--mono)',
         letterSpacing: "0.12em",
         color: tokens.fg.muted,
         textTransform: "uppercase",

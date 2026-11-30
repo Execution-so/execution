@@ -12,6 +12,7 @@ vi.mock("../../signals/source-conflict", () => sourceConflict);
 // The paid seam reads a source conflict only for a tier with the signals fabric; this workspace has it.
 vi.mock("../../billing/tier-guard", () => ({ workspaceHasFeature: async () => true }));
 vi.mock("../../../storage-scoped", () => ({
+  findKeyResultsByTitleInWorkspace: vi.fn(),
   getKeyResultInWorkspace: vi.fn(),
   getObjectiveInWorkspace: vi.fn(),
   getKrRelationshipsInWorkspace: vi.fn(),
@@ -106,6 +107,24 @@ describe("getKrDetails", () => {
     expect(result.data.ownerName).toBeNull();
   });
 
+  it("keeps no baseline yet as null, never 0 (Pace said 'baseline 0' for an onboarding draft)", async () => {
+    (storageScoped.getKeyResultInWorkspace as any).mockResolvedValue({
+      id: "k_nb", title: "ARR", status: "not_started",
+      currentValue: null, baseline: null, target: "1000000", unit: "$",
+      objectiveId: "o_1", ownerId: null,
+    });
+    (storageScoped.getObjectiveInWorkspace as any).mockResolvedValue({ id: "o_1", title: "Obj", planId: "p_1" });
+    (storage.getPlan as any).mockResolvedValue({ id: "p_1", name: "Q3", workspaceId: "ws_1" });
+    (storage.getKRCheckins as any).mockResolvedValue([]);
+    (storageScoped.getInitiativesForKeyResultInWorkspace as any).mockResolvedValue([]);
+    (storageScoped.getKrRelationshipsInWorkspace as any).mockResolvedValue([]);
+    const result = await getKrDetails({ keyResultId: "k_nb" }, baseCtx as any);
+    if (result.status !== "ok") throw new Error(result.status);
+    expect(result.data.baseline).toBeNull();
+    expect(result.data.currentValue).toBeNull();
+    expect(result.data.target).toBe(1000000);
+  });
+
   // F2 / P8 (2026-10-14): Pace sees when two linked sources disagree on this KR.
   describe.runIf(isCloud)("sourceConflict", () => {
     const CONFLICT = {
@@ -184,5 +203,43 @@ describe("getKrDetails", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("by title, for a Key Result the prompt's list leaves out", () => {
+    const find = () => storageScoped.findKeyResultsByTitleInWorkspace as any;
+    const match = (id: string, title: string) => ({ id, title, planName: "2026" });
+
+    it("reads the one Key Result whose title matches, in the caller's workspace", async () => {
+      find().mockResolvedValue([match("k_9", "LinkedIn audience and engagement growth")]);
+      (storageScoped.getKeyResultInWorkspace as any).mockResolvedValue(undefined);
+      await getKrDetails({ title: "LinkedIn growth" }, baseCtx as any);
+      expect(find()).toHaveBeenCalledWith("LinkedIn growth", "ws_1");
+      expect(storageScoped.getKeyResultInWorkspace).toHaveBeenCalledWith("k_9", "ws_1");
+    });
+
+    it("takes the exact title when it is one of several matches", async () => {
+      find().mockResolvedValue([match("k_1", "LinkedIn growth"), match("k_2", "LinkedIn growth in MENA")]);
+      (storageScoped.getKeyResultInWorkspace as any).mockResolvedValue(undefined);
+      await getKrDetails({ title: "linkedin growth " }, baseCtx as any);
+      expect(storageScoped.getKeyResultInWorkspace).toHaveBeenCalledWith("k_1", "ws_1");
+    });
+
+    it("lists several matches by title and id instead of picking one", async () => {
+      find().mockResolvedValue([match("k_1", "LinkedIn growth Q1"), match("k_2", "LinkedIn growth in MENA")]);
+      const result = await getKrDetails({ title: "LinkedIn growth" }, baseCtx as any);
+      expect(result.status).toBe("not_found");
+      if (result.status !== "not_found") return;
+      expect(result.reason).toContain('"LinkedIn growth Q1" (plan "2026") [KR_ID:k_1]');
+      expect(result.reason).toContain("[KR_ID:k_2]");
+      expect(storageScoped.getKeyResultInWorkspace).not.toHaveBeenCalled();
+    });
+
+    it("says so when nothing matches, and when neither id nor title is given", async () => {
+      find().mockResolvedValue([]);
+      const none = await getKrDetails({ title: "Churn" }, baseCtx as any);
+      expect(none).toMatchObject({ status: "not_found" });
+      if (none.status === "not_found") expect(none.reason).toContain('every word of "Churn"');
+      expect(await getKrDetails({}, baseCtx as any)).toMatchObject({ status: "not_found" });
+    });
   });
 });

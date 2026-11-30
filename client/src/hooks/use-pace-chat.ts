@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 import type {
@@ -24,7 +25,7 @@ export const getPageContext = (
     "/dashboard": { page: "Dashboard", section: "Overview" },
     "/plans": { page: "Plans", section: "OKR Management" },
     "/initiatives": { page: "Initiatives", section: "Execution" },
-    "/roadmap": { page: "Roadmap", section: "Timeline View" },
+    "/roadmap": { page: "Roadmaps", section: "Roadmap list" },
     "/blockers": { page: "Blockers", section: "Risk Management" },
     "/settings": { page: "Settings", section: "Configuration" },
     "/pace": { page: "Pace", section: "AI Assistant" },
@@ -35,6 +36,8 @@ export const getPageContext = (
   const detailPatterns: { pattern: RegExp; context: { page: string; section: string } }[] = [
     { pattern: /^\/plans\/[^/]+$/, context: { page: "Plan Detail", section: "OKR Management" } },
     { pattern: /^\/initiatives\/[^/]+$/, context: { page: "Initiative Detail", section: "Execution" } },
+    // The server reads the roadmap's name and grouping from the pathname.
+    { pattern: /^\/roadmap\/[^/]+$/, context: { page: "Roadmap", section: "Saved roadmap" } },
   ];
 
   for (const { pattern, context } of detailPatterns) {
@@ -170,6 +173,7 @@ interface UsePaceChatOptions {
 export function usePaceChat(options: UsePaceChatOptions = {}) {
   const { conversationId } = options;
   const { user, currentWorkspace } = useAuth();
+  const queryClient = useQueryClient();
   const [messages, setMessages] = useState<PaceChatMessage[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
@@ -444,9 +448,12 @@ export function usePaceChat(options: UsePaceChatOptions = {}) {
         proposedActions: mappedActions.length ? mappedActions : undefined,
       };
       setMessages((prev) => [...prev, assistantMessage]);
+      // The header's message count and title come from the conversation list,
+      // which the server has just changed (the first reply also sets the title).
+      queryClient.invalidateQueries({ queryKey: ["pace-conversations", workspaceRef.current?.id] });
       return id;
     },
-    [],
+    [queryClient],
   );
 
   // F4: attach a verifier verdict to an already-appended assistant message.

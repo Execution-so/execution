@@ -78,6 +78,7 @@ import { collectProposedActionIds } from "../lib/pace/tools/types";
 import { composioChatTools, signalChatTools } from "../edition-apps";
 import { buildConnectCards } from "../lib/pace/connect-cards/build";
 import type { ConnectCardWire } from "@shared/pace-connect-cards";
+import { clientIp } from "../middleware/rate-limit";
 
 const router = Router();
 
@@ -357,7 +358,7 @@ router.get("/chat/stream", async (req: Request, res: Response) => {
         conversationId,
         auditActor: {
           userId,
-          ip: req.ip,
+          ip: clientIp(req),
           userAgent: req.get("user-agent") ?? undefined,
         },
         roomId: access.conversation.strategyRoomId ?? undefined,

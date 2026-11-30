@@ -8,13 +8,14 @@ import { tokens } from "@/lib/design-tokens";
 import { roadmapCopy } from "@/lib/copy/roadmap";
 import { getInitials } from "@/components/roadmap/bar-styling";
 import type { BarPalette } from "@/components/roadmap/bar-styling";
-import { LEFT_WIDTH_DESKTOP, computeBarPosition } from "@/components/roadmap/timeline-math";
+import { INITIATIVE_ROW_HEIGHT, LEFT_WIDTH_DESKTOP, computeBarPosition } from "@/components/roadmap/timeline-math";
 import type { Column } from "@/components/roadmap/timeline-math";
 import type { Initiative } from "@/hooks/use-api";
 import { isInitiativeSyncLocked, syncLockedSource } from "@/lib/sync-locked";
 import type { DragState, DragMode } from "@/hooks/use-drag-timeline";
 import { useUserPreferences, useSetUserPreference } from "@/hooks/use-user-preferences";
 import { parseDateOnly } from "@/lib/date-only";
+import { cn } from "@/lib/utils";
 
 /** Initiative with guaranteed non-null dates - enforced by RoadmapKRLane's datedInitiatives filter. */
 export type DatedInitiative = Initiative & { startDate: string; endDate: string };
@@ -38,7 +39,10 @@ export interface RoadmapInitiativeBarProps {
   totalColumnsWidth: number;
   columns: Column[];
   columnWidth: number;
-  setLocation: (path: string) => void;
+  /** A plain click opens the initiative in the roadmap's side panel. */
+  onOpenInitiative: (initiativeId: string) => void;
+  /** This initiative is open in the side panel (DS9). */
+  isOpen: boolean;
   rowIndex: number;
   /** Filtered upstream - null unless this specific bar is the one being dragged. */
   dragState: DragState | null;
@@ -57,7 +61,25 @@ export interface RoadmapInitiativeBarProps {
   /** Arrow (move) or Shift+arrow (resize) by one column of the view; Roadmap.tsx owns the dates and the save. */
   onKeyNudge: (initiativeId: string, startDate: string, endDate: string, step: 1 | -1, resize: boolean) => void;
   onPickDependency: (initiativeId: string, title: string) => void;
+  /** config.card.owner: owner and assignee avatars. */
+  showOwner: boolean;
+  /** config.card.progress: the faint progress fill on the bar. */
+  showProgress: boolean;
+  /** The Key Result line under the title (D11); null when the row header already names it. */
+  keyResultTitle: string | null;
+  /** Team colour mode (D10): an 8px swatch before the title. The bar keeps its status fill. */
+  teamSwatch: string | null;
+  /** While dragged over another row: the badge names that row in place of the dates (R2). */
+  moveLabel: string | null;
 }
+
+// Status in words on every label (D10), so status never rests on colour alone.
+export const STAMP_TONE: Record<string, string> = {
+  in_progress: "stamp-accent",
+  blocked: "stamp-drift",
+  completed: "stamp-steady",
+  cancelled: "stamp-caution",
+};
 
 /** Format a YYYY-MM-DD ISO date string as "Jan 15" */
 function fmtDate(iso: string): string {
@@ -74,7 +96,8 @@ function RoadmapInitiativeBarInternal({
   totalColumnsWidth,
   columns,
   columnWidth,
-  setLocation,
+  onOpenInitiative,
+  isOpen,
   rowIndex,
   dragState,
   startDrag,
@@ -82,6 +105,11 @@ function RoadmapInitiativeBarInternal({
   linking,
   onKeyNudge,
   onPickDependency,
+  showOwner,
+  showProgress,
+  keyResultTitle,
+  teamSwatch,
+  moveLabel,
 }: RoadmapInitiativeBarProps) {
   const syncLocked = isInitiativeSyncLocked(init);
   const lockSource = syncLockedSource(init);
@@ -149,7 +177,7 @@ function RoadmapInitiativeBarInternal({
   // Pointer-down coordinates for click-vs-drag detection (both axes per spec).
   const pointerDownCoordsRef = useRef<{ x: number; y: number } | null>(null);
 
-  // Navigation guard against macOS trackpad configs that emit `button=0` for
+  // Open guard against macOS trackpad configs that emit `button=0` for
   // a secondary-click gesture (recurring quirk: 2026-05-06 right-click bypass,
   // 2026-05-07 even after the e.button===0 gate). Two-layer defense:
   //   (1) Deferred setTimeout(0) so a contextmenu event arriving same tick can cancel.
@@ -163,11 +191,17 @@ function RoadmapInitiativeBarInternal({
     if (navTimeoutRef.current !== null) clearTimeout(navTimeoutRef.current);
   }, []);
 
-  function queueNav(path: string) {
+  // DS9: the open bar comes into view; "nearest" leaves a bar already on screen where it is.
+  const barRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (isOpen) barRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [isOpen]);
+
+  function queueNav() {
     if (Date.now() - lastContextMenuAtRef.current < CONTEXTMENU_NAV_COOLDOWN_MS) return;
     if (navTimeoutRef.current !== null) clearTimeout(navTimeoutRef.current);
     navTimeoutRef.current = window.setTimeout(() => {
-      setLocation(path);
+      onOpenInitiative(init.id);
       navTimeoutRef.current = null;
     }, 0);
   }
@@ -188,7 +222,7 @@ function RoadmapInitiativeBarInternal({
    */
   function handleBarPointerDown(e: React.PointerEvent) {
     dismissHint();
-    // Only left-click (button 0) starts a drag or click-to-navigate. Right-click
+    // Only left-click (button 0) starts a drag or click-to-open. Right-click
     // (button 2) must fall through to the native contextmenu so RoadmapBarContextMenu
     // can open. Middle-click (button 1) is also ignored.
     if (e.button !== 0) return;
@@ -200,7 +234,7 @@ function RoadmapInitiativeBarInternal({
 
   /**
    * Handle pointer-up on the bar: if pointer barely moved in both axes, queue a
-   * deferred navigation. The deferral lets a trailing `contextmenu` event cancel
+   * deferred open in the side panel. The deferral lets a trailing `contextmenu` event cancel
    * us if this was actually a secondary-click gesture misreporting button=0.
    */
   function handleBarPointerUp(e: React.PointerEvent) {
@@ -211,7 +245,7 @@ function RoadmapInitiativeBarInternal({
       const dx = Math.abs(e.clientX - coords.x);
       const dy = Math.abs(e.clientY - coords.y);
       if (dx < CLICK_DRAG_THRESHOLD_PX && dy < CLICK_DRAG_THRESHOLD_PX) {
-        queueNav(`/initiatives/${init.id}`);
+        queueNav();
       }
     }
     // Actual drag commit is handled by the parent's onPointerUp on the timeline area.
@@ -228,17 +262,18 @@ function RoadmapInitiativeBarInternal({
       onContextMenu={handleContextMenu}
       style={{
         borderBottom: `1px solid ${tokens.border.subtle}`,
-        minHeight: 60,
+        height: INITIATIVE_ROW_HEIGHT,
         background: rowIndex % 2 === 1 ? tokens.bg.subtle : "transparent",
       }}
     >
       {/* Left info col */}
       <div
+        data-testid={`roadmap-label-${init.id}`}
         className="lane-label shrink-0 sticky left-0 z-10 cursor-pointer hover:bg-muted transition-colors"
-        onClick={() => queueNav(`/initiatives/${init.id}`)}
+        onClick={() => queueNav()}
         style={{
           width: `${LEFT_WIDTH_DESKTOP}px`,
-          padding: "10px 16px 10px 44px",
+          padding: "6px 16px 6px 44px",
           display: "flex",
           alignItems: "center",
           gap: 8,
@@ -256,7 +291,7 @@ function RoadmapInitiativeBarInternal({
             flexShrink: 0,
           }}
         />
-        {(init.ownerAvatarUrl || init.ownerName) && (
+        {showOwner && (init.ownerAvatarUrl || init.ownerName) && (
           <Avatar className="h-5 w-5 shrink-0 border border-border">
             <AvatarImage src={init.ownerAvatarUrl ?? undefined} alt={init.ownerName ?? ""} />
             <AvatarFallback className="text-[8px] bg-muted text-muted-foreground">
@@ -264,19 +299,27 @@ function RoadmapInitiativeBarInternal({
             </AvatarFallback>
           </Avatar>
         )}
-        {init.assignees && init.assignees.length > 0 && (
+        {showOwner && init.assignees && init.assignees.length > 0 && (
           <AssigneeAvatarStack assignees={init.assignees} size="xs" max={2} />
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{
-              font: '500 12px/1.2 Inter, system-ui, sans-serif',
+              font: '500 12px/1.2 var(--sans)',
               color: tokens.fg[2],
               display: "flex",
               alignItems: "center",
               gap: 6,
             }}
           >
+            {teamSwatch && (
+              <span
+                aria-hidden
+                data-testid={`roadmap-team-swatch-${init.id}`}
+                className="shrink-0 rounded-sm"
+                style={{ width: 8, height: 8, background: teamSwatch }}
+              />
+            )}
             <span
               style={{
                 whiteSpace: "nowrap",
@@ -287,7 +330,7 @@ function RoadmapInitiativeBarInternal({
               {init.title}
             </span>
             {isDrifted && (
-              <Pill tone="red" dot={false} style={{ padding: "1px 5px", font: '600 8.5px/1 "JetBrains Mono", monospace' }}>
+              <Pill tone="red" dot={false} style={{ padding: "1px 5px", font: '600 8.5px/1 var(--mono)' }}>
                 {roadmapCopy.bars.drift}
               </Pill>
             )}
@@ -298,31 +341,33 @@ function RoadmapInitiativeBarInternal({
               alignItems: "center",
               gap: 8,
               marginTop: 3,
-              font: '400 10.5px/1 Inter, system-ui, sans-serif',
+              font: '400 10.5px/1 var(--sans)',
               color: tokens.fg[4],
             }}
           >
-            <Pill
-              tone={
-                init.status === "in_progress"
-                  ? "violet"
-                  : init.status === "blocked"
-                    ? "red"
-                    : init.status === "completed"
-                      ? "green"
-                      : "neutral"
-              }
-              dot
-              style={{ padding: "2px 6px", font: '500 9px/1 Inter' }}
-            >
+            <span className={cn("stamp", STAMP_TONE[init.status] ?? "stamp-quiet")} style={{ padding: "2px 6px", fontSize: 9 }}>
               {statusLabel}
-            </Pill>
+            </span>
             <span>
               {fmtDate(init.startDate)}
               {" - "}
               {fmtDate(init.endDate)}
             </span>
           </div>
+          {keyResultTitle && (
+            <div
+              style={{
+                marginTop: 3,
+                font: '400 10.5px/1.2 var(--sans)',
+                color: tokens.fg[3],
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {keyResultTitle}
+            </div>
+          )}
         </div>
 
         {/* Sync-lock icon in the left info column */}
@@ -387,9 +432,11 @@ function RoadmapInitiativeBarInternal({
                 control. Left/Right move the bar a column, Shift resizes the end; while
                 "Add a dependency" waits, Enter/Space picks this bar instead. */}
             <button
+              ref={barRef}
               type="button"
               data-testid={`roadmap-bar-${init.id}`}
               className="gantt-bar"
+              aria-current={isOpen ? "true" : undefined}
               aria-label={`${init.title}, ${fmtDate(init.startDate)} to ${fmtDate(init.endDate)}, ${statusLabel}`}
               onKeyDown={(e) => {
                 if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -441,12 +488,17 @@ function RoadmapInitiativeBarInternal({
                 zIndex: isBeingDragged ? 20 : 1,
                 touchAction: "none",
                 userSelect: "none",
+                // DS9: an outline all round, never a left border.
+                outline: isOpen ? "2px solid var(--ed-accent)" : undefined,
+                outlineOffset: isOpen ? 2 : undefined,
               }}
               onPointerDown={handleBarPointerDown}
               onPointerUp={handleBarPointerUp}
             >
               {/* Progress fill (faint), under content */}
+              {showProgress && (
               <div
+                data-testid={`roadmap-bar-progress-${init.id}`}
                 style={{
                   position: "absolute",
                   left: 0,
@@ -457,6 +509,7 @@ function RoadmapInitiativeBarInternal({
                   pointerEvents: "none",
                 }}
               />
+              )}
 
               {/* Resize handle - left edge */}
               {!syncLocked && barWidth >= 24 && (
@@ -523,7 +576,7 @@ function RoadmapInitiativeBarInternal({
                 <TooltipTrigger asChild>
                   <span
                     style={{
-                      font: '500 11px/1 Inter, system-ui, sans-serif',
+                      font: '500 11px/1 var(--sans)',
                       color: palette.fg,
                       whiteSpace: "nowrap",
                       overflow: "hidden",
@@ -542,7 +595,7 @@ function RoadmapInitiativeBarInternal({
                 </TooltipContent>
               </Tooltip>
 
-              {barWidth >= 60 && init.ownerName && (
+              {showOwner && barWidth >= 60 && init.ownerName && (
                 <Avatar className="h-5 w-5 shrink-0 border border-border" style={{ position: "relative", zIndex: 1 }}>
                   <AvatarImage src={init.ownerAvatarUrl ?? undefined} alt={init.ownerName} />
                   <AvatarFallback className="text-[8px] bg-muted text-muted-foreground">
@@ -551,7 +604,7 @@ function RoadmapInitiativeBarInternal({
                 </Avatar>
               )}
 
-              {barWidth >= 120 && init.assignees && init.assignees.length > 0 && (
+              {showOwner && barWidth >= 120 && init.assignees && init.assignees.length > 0 && (
                 <AssigneeAvatarStack
                   assignees={init.assignees}
                   size="xs"
@@ -564,7 +617,7 @@ function RoadmapInitiativeBarInternal({
                 <span
                   data-testid={`roadmap-bar-drift-${init.id}`}
                   style={{
-                    font: '600 8.5px/1 "JetBrains Mono", monospace',
+                    font: '600 8.5px/1 var(--mono)',
                     padding: "1px 5px",
                     borderRadius: 999,
                     background: `${tokens.status.error}33`,
@@ -598,8 +651,8 @@ function RoadmapInitiativeBarInternal({
             {/* Live date badge above the bar during drag - uses hoisted barLeft */}
             {isBeingDragged && dragState && (
               <div
-                // Arrow-key moves are announced once by Roadmap.tsx's live region.
-                aria-live={dragState.keyboard ? undefined : "polite"}
+                // Arrow-key moves and the target row are announced once by Roadmap.tsx's live region.
+                aria-live={dragState.keyboard || moveLabel ? undefined : "polite"}
                 data-testid="roadmap-drag-date-badge"
                 style={{
                   position: "absolute",
@@ -610,7 +663,7 @@ function RoadmapInitiativeBarInternal({
                   border: `1px solid ${tokens.accent.violet}`,
                   borderRadius: 6,
                   padding: "3px 8px",
-                  font: '600 10px/1.2 "JetBrains Mono", monospace',
+                  font: '600 10px/1.2 var(--mono)',
                   color: tokens.accent.violetLight,
                   whiteSpace: "nowrap",
                   pointerEvents: "none",
@@ -618,7 +671,7 @@ function RoadmapInitiativeBarInternal({
                   boxShadow: `0 2px 8px ${tokens.accent.violet}40`,
                 }}
               >
-                {fmtDate(dragState.currentStartDate)} → {fmtDate(dragState.currentEndDate)}
+                {moveLabel ?? `${fmtDate(dragState.currentStartDate)} → ${fmtDate(dragState.currentEndDate)}`}
               </div>
             )}
           </div>
@@ -639,7 +692,7 @@ function RoadmapInitiativeBarInternal({
  * - `palette` returns stable refs from a constant table (see bar-styling.ts).
  * - `dragState` is filtered upstream by RoadmapKRLane to only the dragged bar;
  *   non-dragged bars get a stable `null`.
- * - `columns`, `columnWidth`, `setLocation`, `startDrag` are referentially
+ * - `columns`, `columnWidth`, `onOpenInitiative`, `startDrag` are referentially
  *   stable across renders.
  */
 export const RoadmapInitiativeBar = memo(RoadmapInitiativeBarInternal);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import posthog from "posthog-js";
-import { Redirect, useLocation } from "wouter";
+import { Redirect, useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
@@ -40,6 +40,8 @@ interface Message {
 
 const TOTAL_QUESTIONS = 9;
 const SESSION_KEY = "onboarding-session";
+/** Asks for the interview on a server that would open the quick start instead (QuickStart links here with it). */
+const INTERVIEW_PARAM = "interview";
 
 function authHeaders(token: string | null): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
@@ -115,6 +117,7 @@ function loadSession(): SessionSnapshot | null {
 export default function Onboarding() {
   const { user, currentWorkspace, refreshWorkspaces, refreshUser } = useAuth();
   const [, setLocation] = useLocation();
+  const search = useSearch();
   const queryClient = useQueryClient();
   // Rehydrate an in-progress session BEFORE first paint (lazy initializers).
   // This is also the GitHub full-page-redirect survival mechanism - the connect
@@ -326,9 +329,13 @@ export default function Onboarding() {
           data.response ??
           (body.error === "ai_not_configured"
             ? aiNotConfiguredLine
-            : body.error === "ai_unavailable"
-              ? onboardingCopy.conversation.errors.aiUnavailable
-              : onboardingCopy.conversation.errors.generic),
+            : body.error === "ai_key_rejected"
+              ? selfHosted
+                ? onboardingCopy.conversation.errors.aiKeyRejectedSelfHosted
+                : onboardingCopy.conversation.errors.aiKeyRejected
+              : body.error === "ai_unavailable"
+                ? onboardingCopy.conversation.errors.aiUnavailable
+                : onboardingCopy.conversation.errors.generic),
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, assistant]);
@@ -529,6 +536,21 @@ export default function Onboarding() {
   // The creator interview is the owner's. Everyone else lands on Momentum.
   // After every hook above: an early return before one breaks the hook order.
   if (currentWorkspace && currentWorkspace.role !== "owner") return <Redirect to="/dashboard" />;
+
+  // A self-hosted server starts a new account on the quick start: it works with
+  // no AI key, and the interview does not. The quick start links back here with
+  // ?interview=1. An interview under way or a draft waiting for review stays.
+  const interviewStarted =
+    !!seeded && (!!seeded.conversationId || seeded.messages.length > 1 || seeded.screen !== "conversation");
+  if (
+    selfHosted &&
+    !interviewStarted &&
+    !draftLoading &&
+    !draft &&
+    !new URLSearchParams(search).has(INTERVIEW_PARAM)
+  ) {
+    return <Redirect to="/onboarding/goals" replace />;
+  }
 
   if (screen === "connect") {
     // Flag ON → the real Connect screen. Flag OFF/pending → null while the

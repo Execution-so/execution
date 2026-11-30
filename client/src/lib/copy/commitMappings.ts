@@ -68,8 +68,9 @@ export const commitMappingsCopy = {
       "Pace can propose where new pull requests belong once this server has an AI key. Sorting by hand works without one.",
     preview: {
       eyebrow: "Pace says",
-      text: (placed: number, asked: number) =>
-        `I would place ${placed} of ${asked} new pull requests where you see them marked. Nothing is saved until you save it.`,
+      text: (placed: number, asked: number, unread: number) =>
+        `I would place ${placed} of ${asked} new pull requests where you see them marked. Nothing is saved until you save it.` +
+        (unread > 0 ? ` I read ${asked} at a time, so ${unread} more are still unread. Ask again after you save.` : ""),
       save: "Save",
       discard: "Discard",
     },

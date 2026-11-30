@@ -6,6 +6,7 @@ import {
 } from "../../../storage";
 import { krSourceConflict, type SourceConflict } from "../../../edition-apps";
 import {
+  findKeyResultsByTitleInWorkspace,
   getKeyResultInWorkspace,
   getObjectiveInWorkspace,
   getKrRelationshipsInWorkspace,
@@ -14,7 +15,9 @@ import {
 import { liveKrStatusWithBasis } from "../../kr/live-status";
 
 export interface GetKrDetailsInput {
-  keyResultId: string;
+  keyResultId?: string;
+  /** The user's words for a Key Result the prompt's list does not show. */
+  title?: string;
 }
 
 export interface KrDetailsData {
@@ -24,8 +27,9 @@ export interface KrDetailsData {
   status: string;
   /** Why `status` is what it is, from the same rule that computed it. */
   statusBasis: string;
-  currentValue: number;
-  baseline: number;
+  currentValue: number | null;
+  // null is "no baseline yet": the first check-in sets it. Never report it as 0.
+  baseline: number | null;
   target: number;
   unit: string;
   measurementFrequency: string | null;
@@ -61,13 +65,30 @@ export async function getKrDetails(
   input: GetKrDetailsInput,
   ctx: ToolContext,
 ): Promise<GetKrDetailsOutput> {
-  const kr = await getKeyResultInWorkspace(input.keyResultId, ctx.workspaceId);
-  if (!kr) return { status: "not_found", reason: `Key result ${input.keyResultId} not found` };
+  let keyResultId = input.keyResultId;
+  if (!keyResultId) {
+    const asked = input.title?.trim() ?? "";
+    if (!asked) return { status: "not_found", reason: "Pass keyResultId, or the Key Result's title." };
+    const matches = await findKeyResultsByTitleInWorkspace(asked, ctx.workspaceId);
+    const exact = matches.filter((m) => m.title.trim().toLowerCase() === asked.toLowerCase());
+    const picked = exact.length === 1 ? exact : matches;
+    if (picked.length === 0) {
+      return { status: "not_found", reason: `No Key Result in this workspace has a title with every word of "${asked}". Try fewer words before saying it does not exist.` };
+    }
+    if (picked.length > 1) {
+      const list = picked.map((m) => `"${m.title}" (plan "${m.planName}") [KR_ID:${m.id}]`).join("; ");
+      return { status: "not_found", reason: `Several Key Results match "${asked}": ${list}. Call again with the keyResultId of the one the user means, or ask which one by title.` };
+    }
+    keyResultId = picked[0].id;
+  }
+
+  const kr = await getKeyResultInWorkspace(keyResultId, ctx.workspaceId);
+  if (!kr) return { status: "not_found", reason: `Key result ${keyResultId} not found` };
 
   const objective = await getObjectiveInWorkspace(kr.objectiveId, ctx.workspaceId);
-  if (!objective) return { status: "not_found", reason: `Key result ${input.keyResultId} not found` };
+  if (!objective) return { status: "not_found", reason: `Key result ${keyResultId} not found` };
   const plan = await getPlan(objective.planId);
-  if (!plan) return { status: "not_found", reason: `Key result ${input.keyResultId} not found` };
+  if (!plan) return { status: "not_found", reason: `Key result ${keyResultId} not found` };
 
   const [owner, allCheckins, linkedInitiativeRows, relationships, sourceConflict] = await Promise.all([
     kr.ownerId ? getUser(kr.ownerId) : Promise.resolve(null),
@@ -100,8 +121,8 @@ export async function getKrDetails(
       description: kr.description ?? null,
       status: live.status,
       statusBasis: live.basis,
-      currentValue: Number(kr.currentValue ?? 0),
-      baseline: Number(kr.baseline ?? 0),
+      currentValue: kr.currentValue == null ? null : Number(kr.currentValue),
+      baseline: kr.baseline == null ? null : Number(kr.baseline),
       target: Number(kr.target ?? 0),
       unit: kr.unit ?? "",
       measurementFrequency: kr.measurementFrequency ?? null,

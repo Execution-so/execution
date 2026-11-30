@@ -23,6 +23,7 @@ import { InitiativeActivityTimeline } from "@/components/initiatives/InitiativeA
 import { InitiativeRail } from "@/components/initiatives/InitiativeRail";
 import { AssigneePickerDialog } from "@/components/initiatives/AssigneePickerDialog";
 import { EditInitiativeModal } from "@/components/initiatives/EditInitiativeModal";
+import { InitiativeTasks } from "@/components/tasks/InitiativeTasks";
 import { InitiativeDriftPill } from "@/components/initiatives/InitiativeDriftPill";
 
 import {
@@ -85,7 +86,7 @@ function Skeleton() {
 function NotFound() {
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-      <h2 style={{ font: "600 18px/1 Inter, system-ui, sans-serif", color: tokens.fg[1] }}>
+      <h2 style={{ font: "600 18px/1 var(--sans)", color: tokens.fg[1] }}>
         This initiative isn't here.
       </h2>
       <p className="mt-2" style={{ color: tokens.fg[4] }}>
@@ -254,6 +255,7 @@ export default function InitiativeDetail() {
       <div className="grid grid-cols-12 gap-6 lg:gap-8 items-start">
         <div className="col-span-12 lg:col-span-9 space-y-4">
           <InitiativePaceSays workspaceId={ws} initiativeId={id} />
+          {initiative.teamId && <InitiativeTasks initiativeId={id} teamId={initiative.teamId} title={initiative.title} />}
           <InitiativeComments
             workspaceId={ws}
             initiativeId={id}

@@ -101,7 +101,7 @@ export function InitiativeDriftPill({ workspaceId, initiativeId }: Props) {
           >
             Drift breakdown
           </div>
-          <div style={{ font: "600 18px/1.2 Inter, system-ui", color: tone.fg }}>
+          <div style={{ font: "600 18px/1.2 var(--sans)", color: tone.fg }}>
             {score}
             <span className="text-sm font-normal" style={{ color: tokens.fg[4] }}>
               {" "}/ 100

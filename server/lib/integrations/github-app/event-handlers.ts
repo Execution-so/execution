@@ -21,6 +21,8 @@ import {
 } from "@shared/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { getGithubInstallationByInstallationId, upsertGithubInstallation, deleteGithubInstallation, createAuditLog } from "../../../storage";
+import { storedPullRequests, upsertPullRequestRows } from "./pull-requests";
+import { recordPullRequestTask } from "../../tasks/pr-link";
 
 interface PushEventPayload {
   repository: { full_name: string; id: number };
@@ -41,8 +43,9 @@ interface PullRequestEventPayload {
     id: number;
     number: number;
     title: string;
+    state: "open" | "closed";
     merged: boolean;
-    head: { ref: string };
+    head: { ref: string; repo?: { full_name: string } | null }; // repo is null once a fork is deleted
     base: { ref: string };
     user: { login: string };
     created_at: string;
@@ -153,15 +156,45 @@ export async function handlePush(payload: PushEventPayload): Promise<void> {
   }
 }
 
+/**
+ * Store the pull request row from any action through the sync's own upsert,
+ * then link and move its task against the state stored before (D2). Logs and
+ * never throws, so the webhook still answers.
+ */
+async function storePullRequestAndMoveTask(workspaceId: string, payload: PullRequestEventPayload): Promise<void> {
+  try {
+    const pr = payload.pull_request;
+    const row = {
+      workspaceId,
+      repoFullName: payload.repository.full_name.slice(0, 255),
+      number: pr.number,
+      title: pr.title.slice(0, 500),
+      authorLogin: pr.user?.login?.slice(0, 255) ?? null,
+      headBranch: pr.head.ref?.slice(0, 255) ?? null,
+      state: pr.merged ? ("merged" as const) : pr.state === "closed" ? ("closed" as const) : ("open" as const),
+      openedAt: new Date(pr.created_at),
+      mergedAt: pr.merged_at ? new Date(pr.merged_at) : null,
+      lastActivityAt: new Date(),
+    };
+    const stored = await storedPullRequests(workspaceId, [row]);
+    await upsertPullRequestRows([row]);
+    const fromFork = pr.head.repo?.full_name !== payload.repository.full_name;
+    await recordPullRequestTask({ ...row, fromFork }, stored.get(`${row.repoFullName}#${row.number}`));
+  } catch (err) {
+    console.error("[github-app] pull request task step failed", err);
+  }
+}
+
 export async function handlePullRequest(payload: PullRequestEventPayload): Promise<void> {
   if (!payload.installation) return;
+  const workspaceId = await workspaceFromInstallation(payload.installation.id);
+  if (!workspaceId) return;
+  await storePullRequestAndMoveTask(workspaceId, payload);
+
   // Only react to opened and merged closes — ignore the rest of the action zoo
   const isOpened = payload.action === "opened";
   const isMerged = payload.action === "closed" && payload.pull_request.merged;
   if (!isOpened && !isMerged) return;
-
-  const workspaceId = await workspaceFromInstallation(payload.installation.id);
-  if (!workspaceId) return;
 
   const branch = payload.pull_request.head.ref;
   const initiativeIds = await resolveInitiativesForRef(workspaceId, payload.repository.full_name, branch);

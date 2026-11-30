@@ -15,6 +15,10 @@ export const SCREEN_FILES = [
   "pages/onboarding/OnboardingSuccess.tsx", "pages/dashboard/MomentumPage.tsx", "pages/dashboard/PlanList.tsx",
   "pages/dashboard/PlanDetail.tsx", "components/dashboard/KeyResultDetails.tsx", "pages/PaceChat.tsx", "pages/dashboard/Roadmap.tsx",
   "pages/dashboard/TeamDashboardPage.tsx", "pages/dashboard/Settings.tsx", "layouts/AppLayout.tsx",
+  "pages/dashboard/Tasks.tsx", "components/tasks/TaskBoard.tsx", "components/tasks/TaskCard.tsx", "components/tasks/TaskList.tsx",
+  "components/tasks/CycleHeader.tsx", "components/tasks/NewTaskDialog.tsx", "components/tasks/TaskStatusMenu.tsx",
+  "pages/dashboard/TaskDetail.tsx", "components/tasks/TaskProperties.tsx", "components/tasks/TaskComments.tsx",
+  "components/tasks/TaskPullRequests.tsx", "components/tasks/InitiativeTasks.tsx",
   // Paid screens: not in the public copy.
   ...(isCloud
     ? ["pages/DriftRadar.tsx", "pages/PaceActivity.tsx", "components/integrations/AgentActionHistory.tsx",

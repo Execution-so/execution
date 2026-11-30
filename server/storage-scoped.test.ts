@@ -32,6 +32,7 @@ import {
 } from "@shared/schema";
 import { seedTwoWorkspaces, type TwoWorkspaceFixture } from "./__test-helpers/workspace-fixture";
 import {
+  findKeyResultsByTitleInWorkspace,
   getKeyResultInWorkspace,
   getObjectiveInWorkspace,
   updateKeyResultInWorkspace,
@@ -80,6 +81,21 @@ describe("getKeyResultInWorkspace", () => {
   it("returns undefined for an unknown id, same as a cross-workspace id", async () => {
     const kr = await getKeyResultInWorkspace("00000000-0000-0000-0000-000000000000", fx.a.workspaceId);
     expect(kr).toBeUndefined();
+  });
+});
+
+describe("findKeyResultsByTitleInWorkspace", () => {
+  it("finds a Key Result by some of its words, only in its own workspace", async () => {
+    await db.insert(keyResults).values([
+      { id: randomUUID(), objectiveId: fx.a.objectiveId, ownerId: fx.userId, title: "LinkedIn audience and engagement growth" },
+      { id: randomUUID(), objectiveId: fx.a.objectiveId, ownerId: fx.userId, title: "LinkedIn growth" },
+    ]);
+    const found = await findKeyResultsByTitleInWorkspace("the linkedin GROWTH kr", fx.a.workspaceId);
+    expect(found.map((k) => k.title)).toEqual([]); // "the" and "kr" are words too: every word must match
+    const byWords = await findKeyResultsByTitleInWorkspace("LinkedIn growth", fx.a.workspaceId);
+    expect(byWords.map((k) => k.title)).toEqual(["LinkedIn growth", "LinkedIn audience and engagement growth"]);
+    expect(await findKeyResultsByTitleInWorkspace("LinkedIn growth", fx.b.workspaceId)).toEqual([]);
+    expect(await findKeyResultsByTitleInWorkspace("% _", fx.a.workspaceId)).toEqual([]);
   });
 });
 

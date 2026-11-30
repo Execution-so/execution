@@ -59,7 +59,7 @@ export function RoadmapPlanMarkers({
                   <div
                     style={{
                       marginTop: 4,
-                      font: '500 10px/1 "JetBrains Mono", monospace',
+                      font: '500 10px/1 var(--mono)',
                       color: tokens.fg[1],
                       whiteSpace: "nowrap",
                     }}
@@ -118,7 +118,7 @@ export function RoadmapPlanMarkers({
                   <div
                     style={{
                       marginTop: 4,
-                      font: '500 10px/1 "JetBrains Mono", monospace',
+                      font: '500 10px/1 var(--mono)',
                       color: tokens.fg[1],
                       whiteSpace: "nowrap",
                     }}
@@ -130,7 +130,7 @@ export function RoadmapPlanMarkers({
               <PopoverContent side="bottom" className="w-64 p-2" style={{ background: tokens.bg.surface, borderColor: tokens.border.default }}>
                 <div
                   style={{
-                    font: '600 10px/1 "JetBrains Mono", monospace',
+                    font: '600 10px/1 var(--mono)',
                     color: tokens.fg[4],
                     letterSpacing: "0.1em",
                     textTransform: "uppercase",

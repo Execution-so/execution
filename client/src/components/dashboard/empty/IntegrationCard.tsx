@@ -123,7 +123,7 @@ const INTEGRATION_LOGOS: Record<IntegrationId, ReactNode> = {
         y="17"
         fontSize="9"
         fontWeight="700"
-        fontFamily="Inter"
+        fontFamily="var(--sans)"
         fill="#fff"
         textAnchor="middle"
       >

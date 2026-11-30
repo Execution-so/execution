@@ -2,10 +2,11 @@ import { SURFACE_CONFIGS, type SurfaceConfig, type SurfaceSlug } from "./coachma
 
 function matchPattern(pattern: SurfaceConfig["routePatterns"][number], location: string): boolean {
   if (pattern.kind === "exact") return location === pattern.path;
-  // prefix-id: match `/<basePath>` exactly OR `/<basePath>/<single-segment>`.
-  // The single-segment constraint prevents `/plans/foo/bar` from matching.
+  // prefix-id: match `/<basePath>` exactly OR `/<basePath>/<single-segment>`;
+  // detail-id: only the second. The single-segment constraint prevents
+  // `/plans/foo/bar` from matching.
   const base = pattern.basePath;
-  if (location === base) return true;
+  if (location === base) return pattern.kind === "prefix-id";
   if (!location.startsWith(`${base}/`)) return false;
   const rest = location.slice(base.length + 1);
   return rest.length > 0 && !rest.includes("/");

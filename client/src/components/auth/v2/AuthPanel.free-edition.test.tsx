@@ -1,6 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { renderWithProviders } from "@/test/test-utils";
+import { Router } from "wouter";
+import { memoryLocation } from "wouter/memory-location";
 import { AuthPanel } from "./AuthPanel";
 
 // The public copy ships edition.public.tsx as edition.tsx: no marketing site.
@@ -42,6 +44,21 @@ describe("AuthPanel, free edition", () => {
     const main = within(screen.getByRole("main"));
     expect(main.queryByRole("link", { name: /request access/i })).toBeNull();
     expect(main.getByRole("link", { name: /create an account/i })).toHaveAttribute("href", "/signup");
+  });
+
+  it("sign in goes on to sign up on a server with no account yet", async () => {
+    options.mockReturnValue({ invitationRequired: false, signupOpen: true, noAccountYet: true });
+    const { hook, history } = memoryLocation({ path: "/login", record: true });
+    renderWithProviders(<Router hook={hook}><AuthPanel mode="signin" /></Router>);
+    await waitFor(() => expect(history.at(-1)).toBe("/signup"));
+  });
+
+  it("sign in stays put once the server has an account", async () => {
+    options.mockReturnValue({ invitationRequired: false, signupOpen: false, noAccountYet: false });
+    const { hook, history } = memoryLocation({ path: "/login", record: true });
+    renderWithProviders(<Router hook={hook}><AuthPanel mode="signin" /></Router>);
+    await waitFor(() => expect(options).toHaveBeenCalled());
+    expect(history).toEqual(["/login"]);
   });
 
   it("signup has no Terms checkbox and submits without one", async () => {

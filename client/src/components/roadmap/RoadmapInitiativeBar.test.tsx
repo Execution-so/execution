@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { screen, fireEvent } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { renderWithProviders } from "@/test/test-utils";
@@ -50,7 +50,7 @@ const palette = {
 
 const noopStartDrag = vi.fn();
 
-type SetLocationFn = (path: string) => void;
+type OpenFn = (id: string) => void;
 type StartDragFn = (
   e: React.PointerEvent,
   initiativeId: string,
@@ -65,10 +65,10 @@ type KeyProps = Pick<RoadmapInitiativeBarProps, "canEdit" | "linking" | "onKeyNu
 function renderBar(
   overrides: Partial<DatedInitiative> = {},
   dragState: DragState | null = null,
-  handlers: { setLocation?: SetLocationFn; startDrag?: StartDragFn } & Partial<KeyProps> = {},
+  handlers: { onOpenInitiative?: OpenFn; startDrag?: StartDragFn; isOpen?: boolean } & Partial<KeyProps> = {},
 ) {
   const initiative: DatedInitiative = { ...baseInitiative, ...overrides };
-  const setLocation = handlers.setLocation ?? (vi.fn() as unknown as SetLocationFn);
+  const onOpenInitiative = handlers.onOpenInitiative ?? (vi.fn() as unknown as OpenFn);
   const startDrag = handlers.startDrag ?? (noopStartDrag as unknown as StartDragFn);
   const result = renderWithProviders(
     <TooltipProvider>
@@ -81,7 +81,8 @@ function renderBar(
         totalColumnsWidth={columns.length * columnWidth}
         columns={columns}
         columnWidth={columnWidth}
-        setLocation={setLocation}
+        onOpenInitiative={onOpenInitiative}
+        isOpen={handlers.isOpen ?? false}
         rowIndex={0}
         dragState={dragState}
         startDrag={startDrag}
@@ -89,10 +90,15 @@ function renderBar(
         linking={handlers.linking ?? false}
         onKeyNudge={handlers.onKeyNudge ?? vi.fn()}
         onPickDependency={handlers.onPickDependency ?? vi.fn()}
+        showOwner
+        showProgress
+        keyResultTitle={null}
+        teamSwatch={null}
+        moveLabel={null}
       />
     </TooltipProvider>,
   );
-  return { ...result, setLocation, startDrag };
+  return { ...result, onOpenInitiative, startDrag };
 }
 
 // ---------------------------------------------------------------------------
@@ -151,14 +157,14 @@ describe("RoadmapInitiativeBar — pointer button gating (right-click should not
     expect(startDrag).not.toHaveBeenCalled();
   });
 
-  it("right-click pointerup does NOT navigate via setLocation", () => {
-    const setLocation = vi.fn();
+  it("right-click pointerup does NOT open the initiative", () => {
+    const onOpen = vi.fn();
     const startDrag = vi.fn();
-    renderBar({}, null, { setLocation, startDrag });
+    renderBar({}, null, { onOpenInitiative: onOpen, startDrag });
     const bar = screen.getByTestId("roadmap-bar-init-1");
     fireEvent.pointerDown(bar, { button: 2, clientX: 400, clientY: 100 });
     fireEvent.pointerUp(bar, { button: 2, clientX: 400, clientY: 100 });
-    expect(setLocation).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("left-click pointerdown DOES call startDrag (regression guard)", () => {
@@ -169,20 +175,20 @@ describe("RoadmapInitiativeBar — pointer button gating (right-click should not
     expect(startDrag).toHaveBeenCalledTimes(1);
   });
 
-  it("left-click without movement DOES navigate via setLocation (regression guard)", async () => {
-    const setLocation = vi.fn();
-    renderBar({}, null, { setLocation });
+  it("left-click without movement opens the initiative in the panel (regression guard)", async () => {
+    const onOpen = vi.fn();
+    renderBar({}, null, { onOpenInitiative: onOpen });
     const bar = screen.getByTestId("roadmap-bar-init-1");
     fireEvent.pointerDown(bar, { button: 0, clientX: 400, clientY: 100 });
     fireEvent.pointerUp(bar, { button: 0, clientX: 400, clientY: 100 });
-    // setLocation is now queued via setTimeout(0) so a trailing contextmenu can cancel it.
+    // The open is queued via setTimeout(0) so a trailing contextmenu can cancel it.
     await new Promise((r) => setTimeout(r, 0));
-    expect(setLocation).toHaveBeenCalledWith("/initiatives/init-1");
+    expect(onOpen).toHaveBeenCalledWith("init-1");
   });
 
   it("contextmenu after pointerup cancels the queued navigation (trackpad button=0 on right-click)", async () => {
-    const setLocation = vi.fn();
-    renderBar({}, null, { setLocation });
+    const onOpen = vi.fn();
+    renderBar({}, null, { onOpenInitiative: onOpen });
     const bar = screen.getByTestId("roadmap-bar-init-1");
     // Simulate a buggy macOS trackpad gesture: pointerdown + pointerup both report button=0,
     // but the OS still fires a contextmenu event afterwards.
@@ -192,12 +198,12 @@ describe("RoadmapInitiativeBar — pointer button gating (right-click should not
     fireEvent.contextMenu(bar);
     // Let any queued setTimeout(0) flush — should have been cleared by the contextmenu.
     await new Promise((r) => setTimeout(r, 0));
-    expect(setLocation).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("contextmenu BEFORE a follow-up pointerup also suppresses navigation (cooldown window)", async () => {
-    const setLocation = vi.fn();
-    renderBar({}, null, { setLocation });
+    const onOpen = vi.fn();
+    renderBar({}, null, { onOpenInitiative: onOpen });
     const bar = screen.getByTestId("roadmap-bar-init-1");
     // Trackpad fires contextmenu first (between mousedown and mouseup on macOS),
     // then a pointerup with button=0 (or a synthetic click on release).
@@ -205,7 +211,7 @@ describe("RoadmapInitiativeBar — pointer button gating (right-click should not
     fireEvent.pointerDown(bar, { button: 0, clientX: 400, clientY: 100 });
     fireEvent.pointerUp(bar, { button: 0, clientX: 400, clientY: 100 });
     await new Promise((r) => setTimeout(r, 0));
-    expect(setLocation).not.toHaveBeenCalled();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("right-click on resize handle does NOT call startDrag", () => {
@@ -226,6 +232,7 @@ describe("RoadmapInitiativeBar — drag state active", () => {
     currentStartDate: "2026-04-01",
     currentEndDate: "2026-06-30",
     offsetPx: 10,
+    targetRowKey: null,
   };
 
   it("shows the live date badge when this bar is being dragged", () => {
@@ -290,6 +297,7 @@ describe("RoadmapInitiativeBar - keyboard", () => {
       currentStartDate: "2026-04-01",
       currentEndDate: "2026-07-01",
       offsetPx: 0,
+      targetRowKey: null,
       keyboard: true,
     };
     renderBar({}, keyDrag);
@@ -306,7 +314,39 @@ describe("RoadmapInitiativeBar - keyboard", () => {
       currentStartDate: "2026-04-01",
       currentEndDate: "2026-07-01",
       offsetPx: 10,
+      targetRowKey: null,
     });
     expect(screen.getByTestId("roadmap-drag-date-badge")).toHaveAttribute("aria-live", "polite");
+  });
+});
+
+describe("RoadmapInitiativeBar - open in the panel (DS9)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("the open bar has aria-current and a 2px accent outline, and scrolls into view", () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    renderBar({}, null, { isOpen: true });
+    const bar = screen.getByTestId("roadmap-bar-init-1");
+    expect(bar).toHaveAttribute("aria-current", "true");
+    expect(bar.style.outline).toBe("2px solid var(--ed-accent)");
+    expect(bar.style.outlineOffset).toBe("2px");
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+  });
+
+  it("a bar that is not open has no marker", () => {
+    // The spy of the test above is gone again (M4).
+    expect(vi.isMockFunction(Element.prototype.scrollIntoView)).toBe(false);
+    renderBar();
+    const bar = screen.getByTestId("roadmap-bar-init-1");
+    expect(bar).not.toHaveAttribute("aria-current");
+    expect(bar.style.outline).toBe("");
+  });
+
+  it("a click on the label opens the initiative", async () => {
+    const onOpen = vi.fn();
+    renderBar({}, null, { onOpenInitiative: onOpen });
+    fireEvent.click(screen.getByTestId("roadmap-label-init-1"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onOpen).toHaveBeenCalledWith("init-1");
   });
 });

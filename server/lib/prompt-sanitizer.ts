@@ -23,7 +23,10 @@ export function sanitizeForPrompt(
     .replace(CONTROL_CHAR_REGEX, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, maxLength);
+    .slice(0, maxLength)
+    // Look-alike angle brackets, so a value cannot close or open a prompt tag such as </user_context>.
+    .replace(/</g, "\u2039")
+    .replace(/>/g, "\u203A");
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   emptyOnboardingState,
   formatStateForPrompt,
 } from "../lib/pace/onboarding-state";
+import { ONBOARDING_FIRST_QUESTION } from "@shared/onboarding";
 
 vi.mock("../middleware/auth", () => ({
   requireAuth: (req: any, _res: any, next: any) => {
@@ -74,10 +75,10 @@ function toolTurn(extracted: object, nextQuestion: string) {
   };
 }
 
-async function postOnboarding(message: string) {
+async function postOnboarding(message: string, conversationId: string | null = CONV) {
   const layer = (pulseRouter as any).stack.find((l: any) => l.route?.path === "/onboarding" && l.route.methods.post);
   const handlers = layer.route.stack.map((s: any) => s.handle);
-  const req: any = { body: { message, workspaceId: WS, conversationId: CONV }, headers: {}, params: {} };
+  const req: any = { body: { message, workspaceId: WS, conversationId: conversationId ?? undefined }, headers: {}, params: {} };
   const res: any = { status: vi.fn().mockReturnThis(), json: vi.fn() };
   for (const handle of handlers) {
     let next = false;
@@ -133,5 +134,34 @@ describe("POST /api/pulse/onboarding carries the interview state between turns",
     expect(second).toContain(formatStateForPrompt(answeredAfter));
     expect(second).toMatch(/Company size[^\n]*✅ 25/);
     expect(second).toMatch(/Company stage[^\n]*❌ NOT ANSWERED/);
+  });
+});
+
+// 2026-11-28 self-host proof: the first try failed (Anthropic 401), so the
+// client never got a conversation id. The retry found the same onboarding
+// conversation and saved the first question again: it showed twice.
+describe("POST /api/pulse/onboarding after a failed first try", () => {
+  it("saves the first question once, and the retry carries the saved transcript", async () => {
+    vi.clearAllMocks();
+    const transcript: any[] = [];
+    storage.getWorkspaceMember.mockResolvedValue({ userId: "user-1", workspaceId: WS, role: "owner" });
+    storage.getWorkspace.mockResolvedValue({ id: WS, name: "Acme" });
+    storage.getOrCreatePulseConversation.mockResolvedValue({ id: CONV, userId: "user-1", workspaceId: WS });
+    storage.getPulseMessages.mockImplementation(async () => [...transcript]);
+    storage.addPulseMessage.mockImplementation(async (m: any) => {
+      transcript.unshift({ role: m.role, content: m.content, metadata: m.metadata ?? null });
+      return m;
+    });
+
+    create.mockRejectedValueOnce(Object.assign(new Error("invalid x-api-key"), { status: 401 }));
+    const failed = await postOnboarding("We build OKR software", null);
+    expect(failed.status).toHaveBeenCalledWith(503);
+
+    create.mockResolvedValueOnce(toolTurn(answeredBefore, STAGE_QUESTION));
+    await postOnboarding("We build OKR software", null);
+
+    const firstQuestions = transcript.filter((m) => m.role === "assistant" && m.content === ONBOARDING_FIRST_QUESTION);
+    expect(firstQuestions).toHaveLength(1);
+    expect(create.mock.calls.at(-1)![0].messages[0]).toEqual({ role: "assistant", content: ONBOARDING_FIRST_QUESTION });
   });
 });

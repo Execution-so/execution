@@ -21,6 +21,12 @@ import {
 } from "../storage";
 import { updateTeamInWorkspace, deleteTeamInWorkspace, countTeamInitiativesInWorkspace } from "../storage-scoped";
 import { deleteTeamNarratives } from "../edition-pace";
+import { TASK_KEY_RE } from "@shared/tasks";
+import { db } from "../db";
+import { tasks } from "@shared/schema";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { adoptOpenTasks, ensureCyclesForTeam } from "../lib/tasks/cycles";
+import { recomputeInitiativeProgressFromTasks } from "../lib/tasks/storage";
 import { teamParentError } from "../lib/teams/parent-guard";
 import { requireTeamLimit } from "../lib/billing/tier-guard";
 
@@ -49,6 +55,9 @@ const updateTeamSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
   orderIndex: z.number().optional(),
+  taskKey: z.string().regex(TASK_KEY_RE).optional(),
+  cycleWeeks: z.union([z.literal(1), z.literal(2), z.literal(4)]).nullable().optional(),
+  cycleStartDay: z.number().int().min(0).max(6).optional(),
 });
 
 const addMemberSchema = z.object({
@@ -234,7 +243,23 @@ router.patch(
         if (parentError) return res.status(400).json({ success: false, error: parentError });
       }
 
-      const team = await updateTeamInWorkspace(req.params.teamId as string, req.workspaceId!, validation.data);
+      let team;
+      try {
+        team = await updateTeamInWorkspace(req.params.teamId as string, req.workspaceId!, validation.data);
+      } catch (err: any) {
+        // The unique constraint is the source of truth for a duplicate task key.
+        if ([err, err?.cause].some((e) => e?.code === "23505" && e?.constraint === "team_workspace_task_key_unique")) {
+          return res.status(409).json({ success: false, error: "That task key is already used by another team" });
+        }
+        throw err;
+      }
+
+      // R-D: ensureCyclesForTeam owns the cycle dates; turning cycles off (null) leaves the rows alone.
+      const { cycleWeeks, cycleStartDay } = validation.data;
+      if (team && (cycleWeeks || (cycleStartDay !== undefined && team.cycleWeeks))) {
+        await ensureCyclesForTeam(team.id, req.workspaceId!, new Date());
+        if (cycleWeeks && !existingTeam.cycleWeeks) await adoptOpenTasks(team.id, req.workspaceId!);
+      }
 
       await createAuditLog({
         workspaceId: req.workspaceId!,
@@ -281,7 +306,15 @@ router.delete(
         });
       }
 
+      // D12: the team's tasks cascade away, so the initiatives they linked need their progress recomputed.
+      const linked = await db
+        .selectDistinct({ id: tasks.initiativeId })
+        .from(tasks)
+        .where(and(eq(tasks.teamId, team.id), eq(tasks.workspaceId, req.workspaceId!), isNotNull(tasks.initiativeId)));
+
       await deleteTeamInWorkspace(req.params.teamId as string, req.workspaceId!);
+      // shortcut (TD-056): not one transaction with the delete (deleteTeamInWorkspace takes no tx), a crash between leaves stale progress until the next task change.
+      for (const { id } of linked) await recomputeInitiativeProgressFromTasks(id!, req.workspaceId!);
 
       await createAuditLog({
         workspaceId: req.workspaceId!,

@@ -73,6 +73,10 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
+// The interview as the quick start links to it. A self-hosted server sends a
+// new account without it on to the quick start (see "where a new account starts").
+const INTERVIEW = "/onboarding?interview=1";
+
 // What a self-hosted install answers: it offers sample data, and says whether a model can be reached.
 const selfHostedConfig = ({ aiConfigured }: { aiConfigured: boolean }) =>
   http.get("/api/onboarding/config", () =>
@@ -99,7 +103,7 @@ describe("Onboarding orchestrator", () => {
   });
   it("shows the kit error line, no em dash, when the onboarding call fails", async () => {
     server.use(http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: false, error: "boom" }, { status: 500 })));
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() => expect(screen.getByText("Something went wrong. Try again?")).toBeInTheDocument());
     expect(document.body.textContent).not.toMatch(/[\u2013\u2014]/);
@@ -107,7 +111,7 @@ describe("Onboarding orchestrator", () => {
 
   it("tells the user Pace cannot answer right now when the server reports ai_unavailable", async () => {
     server.use(http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: false, error: "ai_unavailable" }, { status: 503 })));
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() => expect(screen.getByText("I cannot answer right now. Send that again in a minute.")).toBeInTheDocument());
   });
@@ -118,7 +122,7 @@ describe("Onboarding orchestrator", () => {
       selfHostedConfig({ aiConfigured: true }),
       http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: false, error: "ai_not_configured" }, { status: 503 })),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     await screen.findByRole("button", { name: "Start with sample data" });
     answerQ1();
     await waitFor(() => expect(screen.getByText(/Pace has no AI key on this server yet/)).toBeInTheDocument());
@@ -137,16 +141,37 @@ describe("Onboarding orchestrator", () => {
       ),
       http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: false, error: "ai_not_configured" }, { status: 503 })),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() => expect(screen.getByText("I cannot answer right now. Send that again in a minute.")).toBeInTheDocument());
     expect(screen.queryByText(/\.env/)).toBeNull();
   });
 
+  // fails_when=a refused AI key (401) tells the user to send it again in a minute, which never works
+  it("says the server's AI key was refused, and where it lives, on a self-hosted server", async () => {
+    server.use(
+      selfHostedConfig({ aiConfigured: true }),
+      http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: false, error: "ai_key_rejected" }, { status: 503 })),
+    );
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
+    await screen.findByRole("button", { name: "Start with sample data" });
+    answerQ1();
+    await waitFor(() => expect(screen.getByText(/turned down this server's AI key/)).toBeInTheDocument());
+    expect(screen.queryByText(/Send that again in a minute/)).toBeNull();
+  });
+
+  it("on Cloud, a refused AI key is a problem on our side, with no .env and no retry in a minute", async () => {
+    server.use(http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: false, error: "ai_key_rejected" }, { status: 503 })));
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
+    answerQ1();
+    await waitFor(() => expect(screen.getByText(/a problem on our side/)).toBeInTheDocument());
+    expect(screen.queryByText(/\.env|Send that again in a minute/)).toBeNull();
+  });
+
   // fails_when=the interview takes answers on a server that cannot read them
   it("says so before the first answer, and stops taking answers, when a self-hosted server has no AI key", async () => {
     server.use(selfHostedConfig({ aiConfigured: false }));
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     const notice = await screen.findByText(/Pace has no AI key on this server yet/);
     expect(notice).toHaveTextContent(/start below with three Key Results or with sample data, and add a key later/);
     fireEvent.change(screen.getByLabelText("Message Pace"), { target: { value: "B2B SaaS" } });
@@ -163,7 +188,7 @@ describe("Onboarding orchestrator", () => {
         }),
       ),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     fireEvent.change(screen.getByLabelText("Message Pace"), { target: { value: "B2B SaaS" } });
     await waitFor(() => expect(screen.getByLabelText("Send message")).toBeEnabled());
     expect(screen.queryByText(/Pace has no AI key/)).toBeNull();
@@ -209,7 +234,7 @@ describe("Onboarding orchestrator", () => {
     it("opens the review screen on the draft the stream delivers", async () => {
       server.use(LAST_ANSWER);
       const saved = draftOnceDelivered();
-      renderWithProviders(<Onboarding />);
+      renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
       const es = await openStream();
       saved.delivered = true;
       act(() => es.__emit("complete", { draft: DRAFT, isFallback: false }));
@@ -228,7 +253,7 @@ describe("Onboarding orchestrator", () => {
           return HttpResponse.json({ success: true, isFallback: false, draft: DRAFT });
         }),
       );
-      renderWithProviders(<Onboarding />);
+      renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
       answerQ1();
       await waitFor(() => expect(screen.getByText(DRAFT_FAILED)).toBeInTheDocument(), { timeout: 3000 });
       expect(screen.queryByText(/Loading your draft/)).toBeNull();
@@ -237,7 +262,7 @@ describe("Onboarding orchestrator", () => {
 
     it("says the draft failed when the open stream drops", async () => {
       server.use(LAST_ANSWER);
-      renderWithProviders(<Onboarding />);
+      renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
       const es = await openStream();
       act(() => es.__emitTransportError());
       expect(await screen.findByText(DRAFT_FAILED)).toBeInTheDocument();
@@ -248,7 +273,7 @@ describe("Onboarding orchestrator", () => {
     it("drafts again on the person's next message", async () => {
       server.use(LAST_ANSWER);
       const saved = draftOnceDelivered();
-      renderWithProviders(<Onboarding />);
+      renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
       const first = await openStream();
       act(() => first.__emitTransportError());
       await screen.findByText(DRAFT_FAILED);
@@ -264,7 +289,7 @@ describe("Onboarding orchestrator", () => {
     it("says the server has no AI key when the open stream reports it", async () => {
       MockEventSource.__lastInstance = null;
       server.use(selfHostedConfig({ aiConfigured: true }), LAST_ANSWER);
-      renderWithProviders(<Onboarding />);
+      renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
       await screen.findByRole("button", { name: "Start with sample data" });
       answerQ1();
       await waitFor(() => expect(MockEventSource.__lastInstance?.readyState).toBe(MockEventSource.OPEN), { timeout: 3000 });
@@ -275,7 +300,7 @@ describe("Onboarding orchestrator", () => {
 
     it("gives the server's code when the open stream reports another failure", async () => {
       server.use(LAST_ANSWER);
-      renderWithProviders(<Onboarding />);
+      renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
       const es = await openStream();
       act(() => es.__emit("error", { code: "persist_failed", message: "x" }));
       expect(await screen.findByText(/I hit a snag drafting your strategy.*Code: persist_failed/)).toBeInTheDocument();
@@ -300,7 +325,7 @@ describe("Onboarding orchestrator", () => {
         }),
       ),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     await waitFor(() => expect(screen.getAllByText(/Drafted in 42s/i).length).toBeGreaterThan(0));
   });
 
@@ -311,7 +336,7 @@ describe("Onboarding orchestrator", () => {
   ])("back from GitHub with %s: says so, and clears the address", async (reason, message) => {
     const error = vi.spyOn(toast, "error").mockImplementation(() => "");
     window.history.replaceState(null, "", `/onboarding?github=error&reason=${reason}`);
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     await waitFor(() => expect(error).toHaveBeenCalledWith(message));
     expect(window.location.search).toBe("");
   });
@@ -319,13 +344,13 @@ describe("Onboarding orchestrator", () => {
   it("back from GitHub with the install done: no error, and the address is cleared", async () => {
     const error = vi.spyOn(toast, "error").mockImplementation(() => "");
     window.history.replaceState(null, "", "/onboarding?github=installed&action=install");
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     await waitFor(() => expect(window.location.search).toBe(""));
     expect(error).not.toHaveBeenCalled();
   });
 
   it("renders Q1 with no chips: the company question is answered in the user's own words", () => {
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     expect(screen.getByText(/what does your company actually do/i)).toBeInTheDocument();
     expect(screen.getByText(/draft your company's OKRs/i)).toBeInTheDocument();
     expect(screen.queryByText("Two-sided marketplace")).toBeNull();
@@ -354,7 +379,7 @@ describe("Onboarding orchestrator", () => {
       ),
       // The mock stream opens and says nothing, so the processing screen holds.
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     // ONE user action: answering the final question. The connect + reading
     // steps auto-skip (Part 2), so processing must appear with no further
     // clicks — that's the assertion.
@@ -387,7 +412,7 @@ describe("Onboarding orchestrator", () => {
         } }),
       ),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 1, name: /Building your strategy/i })).toBeInTheDocument(),
@@ -415,7 +440,7 @@ describe("Onboarding orchestrator", () => {
         } }),
       ),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
 
     // Wait for "Got it." to appear — this only renders after the MSW response
@@ -462,7 +487,7 @@ describe("Onboarding orchestrator", () => {
         } }),
       ),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() =>
       expect(screen.getByText(/question 3 of 9/i)).toBeInTheDocument(),
@@ -491,7 +516,7 @@ describe("Onboarding orchestrator", () => {
         } }),
       ),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() =>
       expect(screen.getByText(/question 2 of 9/i)).toBeInTheDocument(),
@@ -550,7 +575,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
       ),
     );
 
-    renderWithProviders(<Onboarding />, { initialPath: "/onboarding" });
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
 
     // Wait for draft to load and success screen to render.
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /Review your first strategy/i })).toBeInTheDocument());
@@ -580,7 +605,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
       ),
     );
 
-    renderWithProviders(<Onboarding />, { initialPath: "/onboarding" });
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
 
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /Review your first strategy/i })).toBeInTheDocument());
 
@@ -605,7 +630,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
       ),
     );
 
-    renderWithProviders(<Onboarding />, { initialPath: "/onboarding" });
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
 
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /Review your first strategy/i })).toBeInTheDocument());
 
@@ -623,7 +648,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
       http.get("/api/onboarding/draft", () => HttpResponse.json({ success: true, data: { draft: DRAFT_3OBJ } })),
     );
 
-    renderWithProviders(<Onboarding />, { initialPath: "/onboarding" });
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
 
     // Mount starts on the conversation screen; the rehydration useEffect flips
     // to success once draft loads.
@@ -652,7 +677,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
       ),
     );
 
-    renderWithProviders(<Onboarding />, { initialPath: "/onboarding" });
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /Review your first strategy/i })).toBeInTheDocument());
 
     fireEvent.click(screen.getByTestId("footer-refine"));
@@ -687,7 +712,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
       http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: true, data: ISCOMPLETE_RESPONSE })),
     );
 
-    renderWithProviders(<Onboarding />, { initialPath: "/onboarding" });
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /Review your first strategy/i })).toBeInTheDocument());
     fireEvent.click(screen.getByTestId("footer-refine"));
     await waitFor(() => expect(screen.getByText(ONBOARDING_REFINE_PROMPT)).toBeInTheDocument());
@@ -710,7 +735,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
       http.post("/api/onboarding/draft/commit", () => { commitCalled = true; return HttpResponse.json({ success: true, planId: "p1" }); }),
     );
 
-    renderWithProviders(<Onboarding />, { initialPath: "/onboarding" });
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
 
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /Review your first strategy/i })).toBeInTheDocument());
 
@@ -757,7 +782,7 @@ describe("Onboarding orchestrator — Task 10 config gate + sessionStorage", () 
       ),
       http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: true, data: ISCOMPLETE_RESPONSE })),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() =>
       expect(screen.getByRole("heading", { level: 1, name: /Building your strategy/i })).toBeInTheDocument(),
@@ -771,7 +796,7 @@ describe("Onboarding orchestrator — Task 10 config gate + sessionStorage", () 
       http.get("/api/onboarding/config", () => new Promise(() => {})),
       http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: true, data: ISCOMPLETE_RESPONSE })),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     // Give the onboarding POST + effects time to flush. With config pending,
     // isComplete moves us to screen="connect" but the connect render holds
@@ -799,7 +824,7 @@ describe("Onboarding orchestrator — Task 10 config gate + sessionStorage", () 
       ),
       http.post("/api/pulse/onboarding", () => HttpResponse.json({ success: true, data: ISCOMPLETE_RESPONSE })),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     // The Connect heading is split across nodes ("Give Pace the tools" + a
     // gradient span "it works with."), so match the first (load-bearing) node.
@@ -842,7 +867,7 @@ describe("Onboarding orchestrator — Task 10 config gate + sessionStorage", () 
         HttpResponse.json({ success: true, data: { state: "done", sources: [], totalDataPoints: 1, sourceCount: 1 } }),
       ),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() => expect(screen.getByText(/Give Pace the tools/i)).toBeInTheDocument());
     // Wait for the connectedOnly query to resolve so the count CTA renders.
@@ -869,7 +894,7 @@ describe("Onboarding orchestrator — Task 10 config gate + sessionStorage", () 
       screen: "conversation",
     };
     sessionStorage.setItem("onboarding-session", JSON.stringify(blob));
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     // relativeTime(timestamp.getTime()) must not throw → the message renders.
     await waitFor(() => expect(screen.getByText("hi")).toBeInTheDocument());
   });
@@ -891,7 +916,7 @@ describe("Onboarding orchestrator — Task 10 config gate + sessionStorage", () 
     it("is not restored for another account, which starts clean", async () => {
       sessionStorage.setItem("onboarding-session", savedBy("user-a"));
       localStorage.setItem("accessToken", tokenFor("user-b"));
-      renderWithProviders(<Onboarding />);
+      renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
       await waitFor(() =>
         expect(screen.getByText(/what does your company actually do/i)).toBeInTheDocument(),
       );
@@ -905,7 +930,7 @@ describe("Onboarding orchestrator — Task 10 config gate + sessionStorage", () 
     it("is restored for the account that started it", async () => {
       sessionStorage.setItem("onboarding-session", savedBy("user-a"));
       localStorage.setItem("accessToken", tokenFor("user-a"));
-      renderWithProviders(<Onboarding />);
+      renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
       await waitFor(() => expect(screen.getByText("Our churn doubled last quarter")).toBeInTheDocument());
     });
   });
@@ -920,7 +945,7 @@ describe("Onboarding orchestrator — Task 10 config gate + sessionStorage", () 
         screen: "conversation",
       }),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     // Fresh session = the welcome question shows, NOT the corrupt "hi".
     await waitFor(() =>
       expect(screen.getByText(/what does your company actually do/i)).toBeInTheDocument(),
@@ -994,7 +1019,7 @@ describe("Onboarding orchestrator — C5 signal-engine reading branch", () => {
       ),
       ...REACH_READING_HANDLERS,
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() => expect(screen.getByText(/Give Pace the tools/i)).toBeInTheDocument());
     fireEvent.click(await screen.findByText(/Continue with 1 tool/i));
@@ -1012,7 +1037,7 @@ describe("Onboarding orchestrator — C5 signal-engine reading branch", () => {
       ),
       ...REACH_READING_HANDLERS,
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() => expect(screen.getByText(/Give Pace the tools/i)).toBeInTheDocument());
     fireEvent.click(await screen.findByText(/Continue with 1 tool/i));
@@ -1042,7 +1067,7 @@ describe("Onboarding orchestrator, sample data (self-hosted installs)", () => {
         });
       }),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     await waitFor(() => expect(configServed).toBe(true));
     // The absence only means something once the loaded config has rendered.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -1059,7 +1084,7 @@ describe("Onboarding orchestrator, sample data (self-hosted installs)", () => {
       }),
     );
     sessionStorage.setItem("onboarding-session", JSON.stringify({ messages: [], conversationId: null, chips: [], screen: "conversation" }));
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
 
     fireEvent.click(await screen.findByRole("button", { name: "Start with sample data" }));
 
@@ -1075,7 +1100,7 @@ describe("Onboarding orchestrator, sample data (self-hosted installs)", () => {
       CONFIG_SELF_HOSTED,
       http.post("/api/onboarding/sample-data", () => HttpResponse.json({ error: "boom" }, { status: 500 })),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
 
     fireEvent.click(await screen.findByRole("button", { name: "Start with sample data" }));
 
@@ -1121,10 +1146,60 @@ describe("Onboarding for someone who did not create the workspace", () => {
         HttpResponse.json({ success: true, data: { state: "offer", domain: "acme.test", email: "test@acme.test" } }),
       ),
     );
-    renderWithProviders(<Onboarding />);
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     const offer = await screen.findByTestId("join-request-offer");
     expect(offer).toHaveTextContent("People at acme.test already work in a workspace here.");
     const composer = screen.getByLabelText("Message Pace");
     expect(offer.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("Onboarding, where a new account starts", () => {
+  const at = (path: string) => {
+    const { hook, history } = memoryLocation({ path, record: true });
+    renderWithProviders(
+      <Router hook={hook}>
+        <Onboarding />
+      </Router>,
+    );
+    return history;
+  };
+
+  it("a self-hosted server sends a new account on to the quick start", async () => {
+    server.use(selfHostedConfig({ aiConfigured: true }));
+    const history = at("/onboarding");
+    await waitFor(() => expect(history.at(-1)).toBe("/onboarding/goals"));
+  });
+
+  it("a self-hosted server keeps the interview when it is asked for", async () => {
+    server.use(selfHostedConfig({ aiConfigured: true }));
+    const history = at(INTERVIEW);
+    expect(await screen.findByLabelText("Message Pace")).toBeInTheDocument();
+    expect(history).toEqual([INTERVIEW]);
+  });
+
+  it("a self-hosted server keeps an interview that is under way", async () => {
+    server.use(selfHostedConfig({ aiConfigured: true }));
+    sessionStorage.setItem(
+      "onboarding-session",
+      JSON.stringify({
+        messages: [
+          { id: "welcome", role: "assistant", content: "Hi", timestamp: new Date().toISOString() },
+          { id: "u1", role: "user", content: "B2B SaaS", timestamp: new Date().toISOString() },
+        ],
+        conversationId: "c-1",
+      }),
+    );
+    const history = at("/onboarding");
+    expect(await screen.findByLabelText("Message Pace")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(history).toEqual(["/onboarding"]);
+  });
+
+  it("Cloud opens on the interview", async () => {
+    const history = at("/onboarding");
+    expect(await screen.findByLabelText("Message Pace")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(history).toEqual(["/onboarding"]);
   });
 });

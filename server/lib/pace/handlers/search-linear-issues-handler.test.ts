@@ -47,7 +47,7 @@ describe("searchLinearIssues", () => {
       new Response(
         JSON.stringify({
           data: {
-            issues: {
+            searchIssues: {
               nodes: [{
                 id: "i_1", identifier: "ENG-100", title: "Fix tests",
                 state: { name: "In Progress" },
@@ -151,12 +151,15 @@ describe("searchLinearIssues", () => {
     expect(result.reason).toContain("weird issue");
   });
 
-  it("forwards filter + query parameters to GraphQL variables", async () => {
+  // Linear's `issues` field has no `query` argument: sending one is a 400 on
+  // every call (found on the native Linear proof, 2026-11-28). Text search is
+  // `searchIssues(term:)`.
+  it("searches text through searchIssues with the term, never a query argument", async () => {
     (storage.getIntegrationByType as any).mockResolvedValue({
       status: "active", credentials: "encrypted", configuration: {},
     });
     fetchSpy.mockResolvedValueOnce(
-      new Response(JSON.stringify({ data: { issues: { nodes: [] } } }), { status: 200 }),
+      new Response(JSON.stringify({ data: { searchIssues: { nodes: [] } } }), { status: 200 }),
     );
     await searchLinearIssues({
       query: "blocked",
@@ -166,12 +169,72 @@ describe("searchLinearIssues", () => {
 
     const fetchCall = fetchSpy.mock.calls[0];
     const body = JSON.parse((fetchCall[1] as RequestInit).body as string);
-    expect(body.variables.query).toBe("blocked");
+    expect(body.query).toContain("searchIssues(");
+    expect(body.query).not.toMatch(/query:\s*\$query/);
+    expect(body.variables.term).toBe("blocked");
+    expect(body.variables).not.toHaveProperty("query");
     expect(body.variables.first).toBe(25);
     expect(body.variables.filter.team).toEqual({ id: { eq: "t_1" } });
     expect(body.variables.filter.state).toEqual({ type: { eq: "started" } });
     expect(body.variables.filter.assignee).toEqual({ id: { eq: "u_2" } });
     expect(body.variables.filter.updatedAt).toEqual({ gte: "2026-05-01" });
+  });
+
+  // Pace had no way to ask for one project's issues, and then told the user
+  // Linear had no projects (2026-11-28 self-host proof).
+  it("filters by project name, case ignored, and says each issue's project", async () => {
+    (storage.getIntegrationByType as any).mockResolvedValue({
+      status: "active", credentials: "encrypted", configuration: {},
+    });
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: { issues: { nodes: [
+        { id: "i_1", identifier: "ENG-1", title: "A", state: { name: "Todo" }, project: { name: "Mobile app" } },
+        { id: "i_2", identifier: "ENG-2", title: "B", state: { name: "Todo" }, project: null },
+      ] } } }), { status: 200 }),
+    );
+    const result = await searchLinearIssues({ filter: { projectName: " mobile " } }, baseCtx as any);
+
+    const body = JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.variables.filter.project).toEqual({ name: { containsIgnoreCase: "mobile" } });
+    expect(body.query).toMatch(/project\s*{\s*name\s*}/);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.data.map((r) => r.projectName)).toEqual(["Mobile app", null]);
+  });
+
+  // Linear answers a GraphQL validation error with HTTP 400 and the reason in
+  // the body; dropping the body is what hid the `query` argument bug.
+  it("surfaces Linear's error text on a non-200 answer", async () => {
+    (storage.getIntegrationByType as any).mockResolvedValue({
+      status: "active", credentials: "encrypted", configuration: {},
+    });
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ errors: [{ message: 'Unknown argument "x" on field "Query.issues".' }] }), { status: 400 }),
+    );
+    const result = await searchLinearIssues({}, baseCtx as any);
+    expect(result.status).toBe("unavailable");
+    if (result.status === "unavailable") expect(result.reason).toContain('Unknown argument "x"');
+  });
+
+  it("lists through issues, with no query argument, when there is no text", async () => {
+    (storage.getIntegrationByType as any).mockResolvedValue({
+      status: "active", credentials: "encrypted", configuration: {},
+    });
+    fetchSpy.mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: { issues: { nodes: [{ id: "i_2", identifier: "SOH-1", title: "T", state: { name: "Backlog" } }] } } }), { status: 200 }),
+    );
+    const result = await searchLinearIssues({ filter: { state: "backlog" } }, baseCtx as any);
+    const body = JSON.parse((fetchSpy.mock.calls[0][1] as RequestInit).body as string);
+    expect(body.query).toContain("issues(");
+    // Most recently updated first: Linear's default is creation order, so with
+    // 50+ old issues a fresh update fell past the cap (2026-11-28 live proof).
+    expect(body.query).toContain("orderBy: updatedAt");
+    expect(body.query).not.toContain("searchIssues");
+    expect(body.query).not.toContain("$query");
+    expect(body.variables).not.toHaveProperty("query");
+    expect(body.variables).not.toHaveProperty("term");
+    expect(result.status).toBe("ok");
+    if (result.status === "ok") expect(result.data[0].identifier).toBe("SOH-1");
   });
 
   it("clamps limit to max 50", async () => {

@@ -46,6 +46,14 @@ export const PACE_DESCRIBES_RULE =
   'Pace describes; the user decides. Report what you observe in the data without judging it. You may offer a next step as a question ("Want me to draft a check-in for these?"), but never prescribe: no "you should", "you need to", "you\'ll need to", or "What you should do" headings.' as const;
 
 /**
+ * Statuses in Pace's words match the app's labels (the client maps in
+ * client/src/components/roadmap/bar-styling.ts). Tool results carry the enum,
+ * so without this Pace said "in_progress" and "not_started" (prod 2026-11-28).
+ */
+export const STATUS_LABEL_RULE =
+  'Say a status the way the app shows it, never its code form with an underscore. Initiatives: not_started is "Planned", in_progress is "Active", then "Blocked", "Completed", "Cancelled". Key Results: not_started is "Not Started", then "On Track", "At Risk", "Behind", "Achieved". Plans: "Draft", "Active", "At Risk", "On Track", "Completed", "Archived". Tool calls still take the code form.' as const;
+
+/**
  * Kit copy rule, stated for the model: no em or en dashes in anything Pace
  * writes. Interpolated into every prompt that produces user-facing text
  * during onboarding (the conversation and both strategy generation prompts).

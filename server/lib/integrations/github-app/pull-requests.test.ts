@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 
 // Fake octokit instance whose .graphql we control, the same seam as count-prs.test.ts.
 const fakeGraphql = vi.fn();
-class FakeOctokit { graphql = fakeGraphql; request = vi.fn(); }
+const fakeRequest = vi.fn();
+class FakeOctokit { graphql = fakeGraphql; request = fakeRequest; }
 vi.mock("@octokit/auth-app", () => ({
   createAppAuth: vi.fn().mockReturnValue(vi.fn().mockResolvedValue({ token: "fake-token", expiresAt: new Date(Date.now() + 3600_000).toISOString() })),
 }));
@@ -26,6 +27,7 @@ const node = (over: Record<string, unknown> = {}) => ({
   updatedAt: "2026-06-02T09:00:00Z",
   mergedAt: null,
   headRefName: "feat/checkout",
+  isCrossRepository: false,
   author: { login: "dana" },
   repository: { nameWithOwner: "acme/app" },
   ...over,
@@ -34,8 +36,15 @@ const page = (nodes: unknown[], next: string | null = null) => ({
   search: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes },
 });
 
+// The repositories the installation was given (GET /installation/repositories).
+const installed = (...names: string[]) => ({
+  data: { repositories: names.map((full_name, id) => ({ id, full_name, private: true, default_branch: "main" })) },
+});
+
 beforeEach(() => {
   fakeGraphql.mockReset();
+  fakeRequest.mockReset();
+  fakeRequest.mockResolvedValue(installed("acme/app"));
   _resetTokenCacheForTests();
 });
 
@@ -57,25 +66,25 @@ describe("listRecentPrs", () => {
     expect(vars.q).not.toContain("org:");
   });
 
-  it("maps open, merged and closed pull requests, and skips nodes that are not pull requests", async () => {
+  it("maps open, merged and closed pull requests and fork heads, and skips nodes that are not pull requests", async () => {
     fakeGraphql.mockResolvedValueOnce(page([
       node(),
-      node({ number: 8, state: "MERGED", mergedAt: "2026-06-03T10:00:00Z", author: null, headRefName: null }),
-      node({ number: 9, state: "CLOSED" }),
+      node({ number: 8, state: "MERGED", mergedAt: "2026-06-03T10:00:00Z", author: null, headRefName: null, isCrossRepository: true }),
+      node({ number: 9, state: "CLOSED", isCrossRepository: undefined }), // field missing reads as a fork
       {}, // an issue: the PullRequest fragment selects nothing
       null,
     ]));
     const prs = await listRecentPrs("inst-1", ORG);
     expect(prs).toEqual([
       {
-        repo: "acme/app", number: 7, title: "Speed up checkout", authorLogin: "dana", headBranch: "feat/checkout",
+        repo: "acme/app", number: 7, title: "Speed up checkout", authorLogin: "dana", headBranch: "feat/checkout", fromFork: false,
         state: "open", openedAt: "2026-06-01T08:00:00Z", mergedAt: null, lastActivityAt: "2026-06-02T09:00:00Z",
       },
       {
-        repo: "acme/app", number: 8, title: "Speed up checkout", authorLogin: null, headBranch: null,
+        repo: "acme/app", number: 8, title: "Speed up checkout", authorLogin: null, headBranch: null, fromFork: true,
         state: "merged", openedAt: "2026-06-01T08:00:00Z", mergedAt: "2026-06-03T10:00:00Z", lastActivityAt: "2026-06-02T09:00:00Z",
       },
-      expect.objectContaining({ number: 9, state: "closed", mergedAt: null }),
+      expect.objectContaining({ number: 9, state: "closed", mergedAt: null, fromFork: true }),
     ]);
   });
 
@@ -96,6 +105,22 @@ describe("listRecentPrs", () => {
     expect(prs).toHaveLength(3);
   });
 
+  it("keeps only the repositories the installation was given, not the owner's other public ones", async () => {
+    fakeRequest.mockResolvedValue(installed("Acme/App"));
+    fakeGraphql.mockResolvedValueOnce(page([
+      node({ number: 1 }),
+      node({ number: 2, repository: { nameWithOwner: "acme/public-side-project" } }),
+    ]));
+    const prs = await listRecentPrs("inst-1", ORG);
+    expect(prs.map((p) => `${p.repo}#${p.number}`)).toEqual(["acme/app#1"]);
+    expect(fakeRequest).toHaveBeenCalledWith("GET /installation/repositories", expect.objectContaining({ per_page: 100 }));
+  });
+
+  it("throws when the installation's repositories cannot be read", async () => {
+    fakeRequest.mockRejectedValue(new Error("Bad credentials"));
+    await expect(listRecentPrs("inst-1", ORG)).rejects.toThrow("Bad credentials");
+  });
+
   it("throws when GitHub cannot be read, so a failure never reads as an empty list", async () => {
     fakeGraphql.mockRejectedValueOnce(new Error("Bad credentials"));
     await expect(listRecentPrs("inst-1", ORG)).rejects.toThrow("Bad credentials");
@@ -103,11 +128,15 @@ describe("listRecentPrs", () => {
 });
 
 describe("parseSuggestions", () => {
-  const batch = [{ id: "pr-a" }, { id: "pr-b" }, { id: "pr-c" }];
+  const batch = [
+    { id: "pr-a", title: "Speed up checkout", headBranch: "feat/checkout" },
+    { id: "pr-b", title: "Cache the catalog", headBranch: null },
+    { id: "pr-c", title: "fix(billing): trial upgrade", headBranch: "fix/trial-upgrade" },
+  ];
   const candidates = [{ id: "kr-x" }, { id: "kr-y" }];
 
   it("reads list positions back into ids, through a markdown fence", () => {
-    const text = '```json\n[{"pr": 1, "kr": 2, "confidence": 0.9}, {"pr": 3, "kr": 1, "confidence": 0.6}]\n```';
+    const text = '```json\n[{"pr": 1, "kr": 2, "evidence": "checkout", "confidence": 0.9}, {"pr": 3, "kr": 1, "evidence": "trial upgrade", "confidence": 0.6}]\n```';
     expect(parseSuggestions(text, batch, candidates)).toEqual([
       { pullRequestId: "pr-a", keyResultId: "kr-y", confidence: 0.9 },
       { pullRequestId: "pr-c", keyResultId: "kr-x", confidence: 0.6 },
@@ -127,11 +156,20 @@ describe("parseSuggestions", () => {
       { pr: 1, kr: 1, confidence: "high" },
       null,
       "pr-a",
-      { pr: 2, kr: 2, confidence: 0.8 }, // the one good line
-      { pr: 2, kr: 1, confidence: 0.99 }, // a second answer for the same pull request
+      { pr: 2, kr: 2, evidence: "catalog", confidence: 0.8 }, // the one good line
+      { pr: 2, kr: 1, evidence: "catalog", confidence: 0.99 }, // a second answer for the same pull request
     ]);
     expect(parseSuggestions(text, batch, candidates)).toEqual([
       { pullRequestId: "pr-b", keyResultId: "kr-y", confidence: 0.8 },
+    ]);
+  });
+
+  it("reads the array that follows the model's reasoning, brackets in the prose included", () => {
+    const text = `Looking at P1 [checkout] against K2 [conversion], the branch names it.
+
+[{"pr": 1, "kr": 2, "evidence": "checkout", "confidence": 0.9}]`;
+    expect(parseSuggestions(text, batch, candidates)).toEqual([
+      { pullRequestId: "pr-a", keyResultId: "kr-y", confidence: 0.9 },
     ]);
   });
 
@@ -142,7 +180,17 @@ describe("parseSuggestions", () => {
   });
 
   it("caps a confidence above 1", () => {
-    expect(parseSuggestions('[{"pr": 1, "kr": 1, "confidence": 7}]', batch, candidates)[0].confidence).toBe(1);
+    expect(parseSuggestions('[{"pr": 1, "kr": 1, "evidence": "checkout", "confidence": 7}]', batch, candidates)[0].confidence).toBe(1);
+  });
+
+  it("keeps a link only when its evidence is the pull request's own words, title or branch", () => {
+    const line = (evidence: unknown) => JSON.stringify([{ pr: 3, kr: 1, evidence, confidence: 0.9 }]);
+    expect(parseSuggestions(line("Trial upgrade"), batch, candidates)).toHaveLength(1); // case and punctuation aside
+    expect(parseSuggestions(line("fix/trial-upgrade"), batch, candidates)).toHaveLength(1); // from the branch
+    expect(parseSuggestions(line("conversion"), batch, candidates)).toEqual([]); // not in the pull request
+    expect(parseSuggestions(line("ria"), batch, candidates)).toEqual([]); // part of a word only
+    expect(parseSuggestions(line("up"), batch, candidates)).toEqual([]); // too short
+    expect(parseSuggestions(line(undefined), batch, candidates)).toEqual([]); // none given
   });
 });
 

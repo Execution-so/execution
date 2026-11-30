@@ -67,11 +67,11 @@ describe("the pricing table", () => {
     expect(row((tier) => getTierConfig(tier).maxAgentActionsPerMonth)).toEqual([0, 50, -1, -1]);
   });
 
-  // protects=Cloud Free's Pace cap (decision 3: 400,000 weighted tokens a month) and "higher cap, highest cap" above it;
+  // protects=Cloud Free's Pace cap (decision 0013: 125,000 weighted tokens, about 50 answers a month) and "higher cap, highest cap" above it;
   // fails_when=Free's cap changes, a paid tier's budget is not above the tier below it, or Free is allowed overage.
   it("caps Pace on Free and raises the cap with each tier", () => {
     const budgets = TIERS.map((tier) => getTierConfig(tier).monthlyTokenBudget);
-    expect(budgets[0]).toBe(400_000);
+    expect(budgets[0]).toBe(125_000);
     expect(budgets).toEqual([...budgets].sort((a, b) => a - b));
     expect(new Set(budgets).size).toBe(TIERS.length);
     expect(getTierConfig("free").overageCapMultiplier).toBe(0);

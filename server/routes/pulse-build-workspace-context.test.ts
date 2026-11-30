@@ -244,6 +244,55 @@ describe("buildWorkspaceContext - INTERNAL KR ID MAP omission markers", () => {
     expect(ctx.krMapOmissions).toEqual([]);
     expect(ctx.krReferenceList).toHaveLength(2);
   });
+
+  // 2026-11-28 self-host proof: an onboarding draft KR has no baseline (null),
+  // the map printed "Current: 0" and Pace told the user the baseline was 0.
+  it("says no baseline yet for a KR with no baseline, never Current: 0", async () => {
+    storageMocks.getWorkspacePlans.mockResolvedValue([
+      { id: "p1", name: "Q3", status: "completed", timePeriodStart: "2026-01-01", timePeriodEnd: "2026-12-31" },
+    ]);
+    storageMocks.getPlanObjectives.mockResolvedValue([obj("o1", "Grow")]);
+    storageMocks.getObjectiveKeyResults.mockResolvedValue([
+      { id: "k1", title: "ARR", status: "not_started", baseline: null, target: "1000000", currentValue: null, unit: "$" },
+    ]);
+
+    const ctx = await buildWorkspaceContext(WS_ID, "u-1", "owner");
+
+    expect(ctx.krReferenceList[0]).toContain("Progress: no baseline yet");
+    expect(ctx.krReferenceList[0]).toContain("Current: no baseline yet / Target: 1000000 $");
+  });
+});
+
+describe("buildWorkspaceContext - INTERNAL INITIATIVE ID MAP", () => {
+  it("lists each initiative as title, status and ID, and marks what the cap cut", async () => {
+    storageMocks.getWorkspacePlans.mockResolvedValue([]);
+    storageMocks.getWorkspaceInitiatives.mockResolvedValue(
+      Array.from({ length: 77 }, (_, i) => ({ id: `init-${i}`, title: `Initiative ${i}`, status: "in_progress" })),
+    );
+
+    const ctx = await buildWorkspaceContext(WS_ID, "u-1", "owner");
+
+    expect(ctx.initiativeReferenceList).toHaveLength(75);
+    expect(ctx.initiativeReferenceList[0]).toBe('"Initiative 0" → in_progress → init-0');
+    expect(ctx.initiativeMapOmissions).toEqual([
+      "(+2 more initiatives not listed - get_kr_details on a Key Result lists its initiatives with their IDs)",
+    ]);
+  });
+
+  // Prod 2026-11-28: asked about "Finish UX and UI" and its Key Results, Pace
+  // knew only the initiative's title and status and asked which plan it was in.
+  it("names each initiative's Key Result with its ID, so Pace can call get_kr_details", async () => {
+    storageMocks.getWorkspacePlans.mockResolvedValue([]);
+    storageMocks.getWorkspaceInitiatives.mockResolvedValue([
+      { id: "init-1", title: "Finish UX and UI", status: "in_progress", keyResultIds: ["kr-9"], primaryKrTitle: "Signed pilots" },
+    ]);
+
+    const ctx = await buildWorkspaceContext(WS_ID, "u-1", "owner");
+
+    expect(ctx.initiativeReferenceList[0]).toBe(
+      '"Finish UX and UI" → in_progress → init-1 → Key Result "Signed pilots" [KR_ID:kr-9]',
+    );
+  });
 });
 
 describe("buildWorkspaceContext - knowledge omission marker (F2)", () => {

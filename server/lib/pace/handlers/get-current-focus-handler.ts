@@ -1,6 +1,7 @@
 import type { ToolContext, ReadToolResult } from "../tools/types";
 import { matchRoutePattern, extractKrIdFromSearch, type FocusKind } from "../route-patterns";
 import { getPlan, getInitiative, getStrategyRoom } from "../../../storage";
+import { getRoadmapInWorkspace } from "../../roadmaps/storage";
 import { getKeyResultInWorkspace, getObjectiveInWorkspace } from "../../../storage-scoped";
 import { assertWorkspaceOwned } from "./workspace-ownership";
 
@@ -10,6 +11,8 @@ export type CurrentFocusOutput = ReadToolResult<{
   kind: FocusKind | "kr" | "none";
   id: string | null;
   name: string | null;
+  /** Set for a roadmap focus only. */
+  roadmap?: { viewType: string; groupBy: string };
   workspaceScope: { workspaceId: string };
 }>;
 
@@ -90,6 +93,21 @@ export async function resolveCurrentFocus(
     return {
       status: "ok",
       data: { kind: "room", id: room!.id, name: room!.title, workspaceScope: { workspaceId: ctx.workspaceId } },
+    };
+  }
+
+  if (match.kind === "roadmap") {
+    const roadmap = await getRoadmapInWorkspace(match.id, ctx.workspaceId);
+    if (!roadmap) return { status: "not_found", reason: `Roadmap ${match.id} not found` };
+    return {
+      status: "ok",
+      data: {
+        kind: "roadmap",
+        id: roadmap.id,
+        name: roadmap.name,
+        roadmap: { viewType: roadmap.viewType, groupBy: roadmap.config.groupBy },
+        workspaceScope: { workspaceId: ctx.workspaceId },
+      },
     };
   }
 

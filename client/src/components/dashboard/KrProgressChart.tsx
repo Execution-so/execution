@@ -127,7 +127,7 @@ export function KrProgressChart({
                 y={y + 4}
                 textAnchor="end"
                 style={{
-                  font: '500 10px "JetBrains Mono", ui-monospace, Menlo, monospace',
+                  font: '500 10px var(--mono)',
                   fill: tokens.fg.muted,
                 }}
               >
@@ -160,7 +160,7 @@ export function KrProgressChart({
           x={PLOT_BOX.xMax + 6}
           y={pctToY(100) - 8}
           style={{
-            font: '600 10px "JetBrains Mono", ui-monospace, Menlo, monospace',
+            font: '600 10px var(--mono)',
             fill: tokens.status.successLight,
             letterSpacing: "0.04em",
           }}
@@ -257,7 +257,7 @@ export function KrProgressChart({
               y={CHART_VIEWBOX.height - 8}
               textAnchor="middle"
               style={{
-                font: '500 10px "JetBrains Mono", ui-monospace, Menlo, monospace',
+                font: '500 10px var(--mono)',
                 fill: tokens.fg.muted,
               }}
             >

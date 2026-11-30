@@ -34,7 +34,7 @@ vi.mock("../lib/dashboard/__mocks__/db-stub", () => import("../../server/db"));
 // The limiters would count every request in this file against one address.
 vi.mock("../middleware/rate-limit", () => {
   const pass = (_req: unknown, _res: unknown, next: () => void) => next();
-  return { loginLimiter: pass, signupLimiter: pass, passwordResetLimiter: pass, tokenSubmitLimiter: pass };
+  return { loginLimiter: pass, loginEmailLimiter: pass, signupLimiter: pass, passwordResetLimiter: pass, passwordResetEmailLimiter: pass, tokenSubmitLimiter: pass };
 });
 
 import { db } from "../../server/db";

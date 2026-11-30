@@ -11,6 +11,7 @@ import { parseReasoningSetting } from "./lib/ai/openai-compat";
 
 import { getAllActiveWorkspaces, calculateAndCreateVelocitySnapshot, expireStaleActions } from "./storage";
 import { runProactiveMonitoring } from "./lib/monitoring";
+import { runCycleJob } from "./lib/tasks/cycles";
 import { runCheckinReminders } from "./lib/checkin-reminders";
 import { downgradeAllExpiredTrials } from "./lib/billing/trial-manager";
 import { resetWorkspaceTokenBudget, getWorkspaceIntegrations } from "./storage";
@@ -26,6 +27,7 @@ import { startEditionJobs } from "./edition";
 import { startTelemetry } from "./lib/telemetry";
 import { loadStoredGithubApp } from "./lib/integrations/github-app/app-registration";
 import { BRAND, BRAND_DOMAIN } from "@shared/brand";
+import { sharedRoadmapHeaders } from "./routes/shared-roadmaps";
 
 // Fail at boot rather than on the first person's first message to Pace.
 {
@@ -101,6 +103,10 @@ function startScheduledJobs() {
     await runMonitoringJob();
   }, 120_000); // 2 min delay to avoid startup connection pressure
   setInterval(runMonitoringJob, MONITORING_INTERVAL_MS);
+
+  // Task cycles: current and next cycle per team, then rollover - every 15 minutes (2.5-min initial delay)
+  setTimeout(runCycleJob, 150_000);
+  setInterval(runCycleJob, MONITORING_INTERVAL_MS);
 
   // Check-in reminders - run every 15 minutes (3-min initial delay)
   setTimeout(async () => {
@@ -429,8 +435,9 @@ declare module "http" {
   }
 }
 
-// Railway / production proxies once. Required for express-rate-limit and
-// secure cookies to see the real client IP.
+// Railway / production proxies once. Required for secure cookies (req.secure).
+// req.ip is still a rotating proxy address on Railway, so the rate limiters key
+// on clientKey (server/middleware/rate-limit.ts), not on req.ip.
 app.set("trust proxy", 1);
 
 // The old domain and www 301 to the canonical origin; /api/* is exempt (spec E2).
@@ -439,6 +446,8 @@ app.use(hostRedirect({ canonical: BRAND.url, legacyHosts: [`www.${BRAND_DOMAIN}`
 // Security headers. See server/security-headers.ts for the full rationale,
 // including why COOP must be `same-origin-allow-popups` (native OAuth popups).
 app.use(securityHeaders);
+// Ahead of the body parser, so its 400 and 413 answers on the public roadmap read carry noindex too.
+app.use("/api/shared-roadmaps", sharedRoadmapHeaders);
 
 app.use(
   express.json({

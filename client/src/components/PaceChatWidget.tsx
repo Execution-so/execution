@@ -338,12 +338,12 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
                       <Sparkles size={18} className="fill-primary-foreground text-primary-foreground" />
                     </div>
                     <div>
-                      <h3 style={{ font: "600 14px/1 Inter", color: tokens.fg[1], margin: 0 }}>
+                      <h3 style={{ font: "600 14px/1 var(--sans)", color: tokens.fg[1], margin: 0 }}>
                         Pace
                       </h3>
                       <p
                         style={{
-                          font: "400 11.5px/1 Inter",
+                          font: "400 11.5px/1 var(--sans)",
                           color: tokens.fg.muted,
                           margin: "3px 0 0",
                         }}
@@ -472,7 +472,7 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
                         background: tokens.monoTag.violet.bg,
                         border: `1px solid ${tokens.monoTag.violet.border}`,
                         color: tokens.monoTag.violet.fg,
-                        font: "500 12px/1 Inter",
+                        font: "500 12px/1 var(--sans)",
                         whiteSpace: "nowrap",
                         cursor: isWorkflowStreaming ? "not-allowed" : "pointer",
                         opacity: isWorkflowStreaming ? 0.5 : 1,
@@ -512,7 +512,7 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
                         padding: "12px 50px 12px 14px",
                         height: 44,
                         borderRadius: 11,
-                        font: '400 14px/1 "Inter", system-ui, sans-serif',
+                        font: '400 14px/1 var(--sans)',
                         outline: "none",
                       }}
                       onFocus={(e) => {

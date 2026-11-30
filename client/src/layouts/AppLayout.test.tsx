@@ -84,7 +84,7 @@ async function renderShell(
 }
 
 describe("AppLayout shell (spec 5, G1, G3, G8, G10, G11)", () => {
-  it.runIf(isCloud)("starts with the skip link and renders the three nav groups with sixteen links", async () => {
+  it.runIf(isCloud)("starts with the skip link and renders the three nav groups with seventeen links", async () => {
     await renderShell();
     const skip = screen.getByRole("link", { name: "Skip to content" });
     expect(document.body.querySelector("a")).toBe(skip);
@@ -95,7 +95,7 @@ describe("AppLayout shell (spec 5, G1, G3, G8, G10, G11)", () => {
     const links = within(nav).getAllByRole("link");
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       "/dashboard/momentum", "/drift-radar", "/pace", "/pace/activity", "/pace/watches", "/pace/memory",
-      "/plans", "/roadmap", "/initiatives", "/strategy-rooms", "/strategy-graph", "/documents", "/commit-mappings",
+      "/plans", "/roadmap", "/initiatives", "/tasks", "/strategy-rooms", "/strategy-graph", "/documents", "/commit-mappings",
       "/dashboard/team", "/integrations", "/settings",
     ]);
     expect(within(nav).getByRole("link", { name: /Momentum/ })).toHaveAttribute("aria-current", "page");
@@ -110,14 +110,14 @@ describe("AppLayout shell (spec 5, G1, G3, G8, G10, G11)", () => {
     [
       "Free",
       { driftRadarBasic: false, agentActions: false, watchRules: false, paceMemory: false, strategyRooms: false, strategyGraph: false, documents: false },
-      ["/dashboard/momentum", "/pace", "/plans", "/roadmap", "/initiatives", "/commit-mappings", "/dashboard/team", "/integrations", "/settings"],
+      ["/dashboard/momentum", "/pace", "/plans", "/roadmap", "/initiatives", "/tasks", "/commit-mappings", "/dashboard/team", "/integrations", "/settings"],
     ],
     [
       "Team",
       { strategyGraph: false, documents: false },
       [
         "/dashboard/momentum", "/drift-radar", "/pace", "/pace/activity", "/pace/watches", "/pace/memory",
-        "/plans", "/roadmap", "/initiatives", "/strategy-rooms", "/commit-mappings",
+        "/plans", "/roadmap", "/initiatives", "/tasks", "/strategy-rooms", "/commit-mappings",
         "/dashboard/team", "/integrations", "/settings",
       ],
     ],

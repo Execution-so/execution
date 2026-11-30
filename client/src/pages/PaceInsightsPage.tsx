@@ -134,7 +134,7 @@ export function PaceInsightsPage() {
       <header className="mb-6">
         <h1
           className="flex items-center gap-2"
-          style={{ font: '500 28px/1.2 Inter, system-ui, sans-serif', color: tokens.fg[1] }}
+          style={{ font: '500 28px/1.2 var(--sans)', color: tokens.fg[1] }}
         >
           <Bell size={22} aria-hidden />
           {shellCopy.paceInsights.title}

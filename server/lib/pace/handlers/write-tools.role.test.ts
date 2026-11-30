@@ -12,6 +12,7 @@ import { performCreateInitiative } from "./create-initiative-handler";
 import { performUpdateOkrStatus } from "./update-okr-status-handler";
 import { performInviteTeamMember } from "./invite-team-member-handler";
 import { performCaptureDecision } from "./capture-decision-handler";
+import { performCreateTask } from "./create-task-handler";
 import { inviteTeamMemberTool } from "../tools/invite-team-member";
 
 const as = (userRole: unknown) =>
@@ -49,6 +50,7 @@ const THROWING: Array<[string, (ctx: any) => Promise<unknown>]> = [
   ["create_initiative", (ctx) => performCreateInitiative({ title: "I", keyResultId: "kr" }, ctx)],
   ["update_okr_status", (ctx) => performUpdateOkrStatus({ keyResultId: "kr", status: "achieved" }, ctx)],
   ["capture_decision", (ctx) => performCaptureDecision({ title: "D" }, ctx)],
+  ["create_task", (ctx) => performCreateTask({ title: "T" }, ctx)],
 ];
 
 // track_metric, watch_signal and set_tracked_metric_status are paid-edition

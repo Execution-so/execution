@@ -220,6 +220,87 @@ describe("InitiativeDetail (orchestrator)", () => {
     // setLocation("/initiatives") landed too — observe via the LocationSpy.
     await waitFor(() => expect(observedLocation).toBe("/initiatives"));
   });
+
+  describe("Tasks section and locked progress", () => {
+    const payload = (extra: Record<string, unknown> = {}) => ({
+      ...loadedInitiativePayload,
+      initiative: { ...loadedInitiativePayload.initiative, teamId: "t1", progressPercentage: "40", ...extra },
+    });
+    const serve = (n: number, initiative = payload()) =>
+      server.use(
+        http.get("/api/workspaces/:wsId/initiatives/:id", () => HttpResponse.json({ success: true, data: initiative })),
+        http.get("/api/workspaces/:wsId/teams", () =>
+          HttpResponse.json({ success: true, data: { teams: [{ id: "t1", name: "Engineering", taskKey: "ENG", cycleWeeks: null }] } }),
+        ),
+        http.get("/api/workspaces/:wsId/tasks", ({ request }) => {
+          const limit = Number(new URL(request.url).searchParams.get("limit") ?? 50);
+          const items = Array.from({ length: Math.min(n, limit) }, (_, i) => ({
+            id: `k${i}`, key: `ENG-${i + 1}`, title: `Task ${i + 1}`, status: "todo", teamId: "t1", number: i + 1, priority: "none",
+          }));
+          return HttpResponse.json({ success: true, data: { items, total: n } });
+        }),
+      );
+    const open = () => renderWithProviders(<InitiativeDetail />, { initialPath: "/initiatives/i1", queryClient: makeQueryClient() });
+
+    it("lists 5 of 23 tasks and links to the rest in Tasks", async () => {
+      serve(23);
+      open();
+      const section = (await screen.findByRole("region", { name: "Tasks" })) as HTMLElement;
+      await within(section).findByText("Task 1");
+      expect(within(section).getAllByRole("listitem")).toHaveLength(5);
+      expect(within(section).getByRole("link", { name: "View all 23 in Tasks" })).toHaveAttribute("href", "/tasks?initiative=i1&team=t1");
+    });
+
+    it("links to the team the initiative's tasks are on, not the viewer's primary team", async () => {
+      serve(23);
+      server.use(
+        http.get("/api/workspaces/:wsId/tasks", () =>
+          HttpResponse.json({
+            success: true,
+            data: { items: Array.from({ length: 6 }, (_, i) => ({ id: `k${i}`, key: `PLT-${i + 1}`, title: `Task ${i + 1}`, status: "todo", teamId: "t2", number: i + 1, priority: "none" })), total: 6 },
+          }),
+        ),
+      );
+      open();
+      const section = (await screen.findByRole("region", { name: "Tasks" })) as HTMLElement;
+      expect(await within(section).findByRole("link", { name: "View all 6 in Tasks" })).toHaveAttribute("href", "/tasks?initiative=i1&team=t2");
+    });
+
+    it("disables progress when tasks drive it, described by a note linking to the section", async () => {
+      serve(3);
+      open();
+      const input = await screen.findByLabelText("Progress");
+      await waitFor(() => expect(input).toBeDisabled());
+      const note = document.getElementById(input.getAttribute("aria-describedby") ?? "none")!;
+      expect(note).toHaveTextContent("From 3 tasks. Progress follows their status.");
+      expect(within(note).getByRole("link", { name: "3 tasks" })).toHaveAttribute("href", "#initiative-tasks");
+    });
+
+    it("lists a task of another team and locks progress for it", async () => {
+      serve(0);
+      // Like the server: a team filter would hide the other team's task.
+      server.use(
+        http.get("/api/workspaces/:wsId/tasks", ({ request }) => {
+          const p = new URL(request.url).searchParams;
+          const items = p.get("teamId") ? [] : [{ id: "k1", key: "PLT-7", title: "Other team task", status: "todo", teamId: "t2", number: 7, priority: "none" }];
+          return HttpResponse.json({ success: true, data: { items: Number(p.get("limit")) === 0 ? [] : items, total: items.length } });
+        }),
+      );
+      open();
+      const section = (await screen.findByRole("region", { name: "Tasks" })) as HTMLElement;
+      expect(await within(section).findByText("Other team task")).toBeInTheDocument();
+      const input = await screen.findByLabelText("Progress");
+      await waitFor(() => expect(input).toBeDisabled());
+    });
+
+    it("keeps progress editable when the initiative syncs from an external tool", async () => {
+      serve(3, payload({ externalLink: "https://linear.app/x" }));
+      open();
+      const input = await screen.findByLabelText("Progress");
+      await screen.findByText("Task 1");
+      expect(input).toBeEnabled();
+    });
+  });
 });
 
 // Shared loaded-state payload used by the loaded-render and kebab-flow tests.

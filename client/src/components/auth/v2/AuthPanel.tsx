@@ -62,6 +62,12 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
   // A self-hosted install closes sign up after its first account. Open until
   // the server says no, so Cloud and a failed request render the form.
   const signupClosed = signupOptions?.data?.signupOpen === false;
+  // A self-hosted server with no account yet has nobody to sign in: its first
+  // visitor lands on sign in (every signed out page sends there) and goes on to sign up.
+  const noAccountYet = signupOptions?.data?.noAccountYet === true;
+  useEffect(() => {
+    if (mode === "signin" && noAccountYet) setLocation("/signup", { replace: true });
+  }, [mode, noAccountYet, setLocation]);
 
   // A self-hosted install has no Google or GitHub sign in until its admin sets
   // one up. Each shows until the server says no, so Cloud renders as before

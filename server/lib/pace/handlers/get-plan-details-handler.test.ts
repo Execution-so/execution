@@ -102,4 +102,23 @@ describe("getPlanDetails", () => {
       vi.useRealTimers();
     }
   });
+
+  it("keeps no baseline yet as null, never 0", async () => {
+    (storage.getPlan as any).mockResolvedValue({
+      id: "p_1", name: "2026", description: null, status: "active",
+      timePeriodStart: "2026-01-01", timePeriodEnd: "2026-12-31", teamId: null,
+      parentPlanId: null, workspaceId: "ws_1",
+    });
+    (storage.getPlanObjectives as any).mockResolvedValue([{ id: "o_1", title: "Grow", description: null }]);
+    (storage.getObjectiveKeyResults as any).mockResolvedValue([
+      { id: "k_1", title: "ARR", status: "not_started", currentValue: null, baseline: null, target: "1000000", unit: "$" },
+    ]);
+    (storage.getInitiativeCountsByPlan as any).mockResolvedValue([]);
+    const result = await getPlanDetails({ planId: "p_1" }, baseCtx as any);
+    if (result.status !== "ok") throw new Error(result.status);
+    const kr = result.data.objectives[0].keyResults[0];
+    expect(kr.baseline).toBeNull();
+    expect(kr.currentValue).toBeNull();
+    expect(kr.target).toBe(1000000);
+  });
 });

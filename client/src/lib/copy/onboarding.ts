@@ -5,6 +5,10 @@ export const onboardingCopy = {
     errors: {
       generic: "Something went wrong. Try again?",
       aiUnavailable: "I cannot answer right now. Send that again in a minute.",
+      // The provider refused the key (401 or 403): retrying never helps.
+      aiKeyRejected: "I cannot answer right now because of a problem on our side. Try again later.",
+      aiKeyRejectedSelfHosted:
+        "The AI provider turned down this server's AI key, so I cannot answer. Check the key in the server's .env file and restart it.",
       draftFailed: "I could not draft the strategy. Let us try one more time.",
     },
     // A self-hosted server with no AI key cannot run the interview. Shown
@@ -89,6 +93,10 @@ export const onboardingCopy = {
     },
     finish: "Open your dashboard",
     back: "Back to the interview",
+    // A self-hosted server opens here first (Onboarding.tsx), so the interview is the other way in.
+    interview: "Or let Pace interview you",
+    // No AI key: the interview cannot run, and its page still offers sample data.
+    sampleData: "Or look around with sample data",
   },
   success: {
     editableHint:

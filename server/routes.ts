@@ -15,6 +15,8 @@ import workspacesModelPolicyRouter from "./routes/workspaces-model-policy";
 import dashboardRoutes from "./routes/dashboard";
 import planRoutes from "./routes/plans";
 import initiativeRoutes from "./routes/initiatives";
+import taskRoutes from "./routes/tasks";
+import roadmapRoutes from "./routes/roadmaps";
 import initiativeAssigneesRoutes from "./routes/initiative-assignees";
 import initiativeDependenciesRoutes from "./routes/initiative-dependencies";
 import pulseRoutes from "./routes/pulse";
@@ -34,6 +36,7 @@ import githubWebhookRoutes from "./routes/github-webhook";
 import controlPlaneRoutes from "./routes/control-plane";
 import apiKeyRoutes from "./routes/api-keys";
 import sharedReportRoutes from "./routes/shared-reports";
+import sharedRoadmapRoutes from "./routes/shared-roadmaps";
 import integrationLogoRoutes from "./routes/integration-logos";
 
 const PgStore = connectPgSimple(session);
@@ -121,6 +124,10 @@ export async function registerRoutes(
 
   // Initiative routes
   app.use("/api/workspaces/:workspaceId/initiatives", initiativeRoutes);
+  app.use("/api/workspaces/:workspaceId/roadmaps", roadmapRoutes);
+
+  // Built-in tracker: /tasks... and /cycles...
+  app.use("/api/workspaces/:workspaceId", taskRoutes);
 
   // Initiative assignees routes
   app.use("/api/workspaces/:workspaceId/initiatives", initiativeAssigneesRoutes);
@@ -178,6 +185,9 @@ export async function registerRoutes(
 
   // A shared report, read by its link with no sign in
   app.use("/api/shared-reports", sharedReportRoutes);
+
+  // A shared roadmap, read by its link with no sign in
+  app.use("/api/shared-roadmaps", sharedRoadmapRoutes);
 
   // Catalog app logos, read by an <img> with no sign in
   app.use("/api/integration-logos", integrationLogoRoutes);

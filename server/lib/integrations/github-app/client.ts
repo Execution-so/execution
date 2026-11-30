@@ -514,6 +514,7 @@ export interface GithubRecentPr {
   title: string;
   authorLogin: string | null; // null for a deleted account
   headBranch: string | null;
+  fromFork: boolean; // head branch in another repository
   state: "open" | "merged" | "closed"; // "closed" is closed without a merge
   openedAt: string; // ISO
   mergedAt: string | null; // ISO
@@ -527,8 +528,9 @@ const RECENT_PR_MAX_PAGES = 3;
  * Pull requests the installation can see that changed on or after `since`,
  * most recently changed first. One owner-scoped search, the same org:/user:
  * qualifier as countWorkspacePrs, so it costs 1 to 3 calls however many
- * repositories there are. Throws on error, so a failed read is never mistaken
- * for "no pull requests".
+ * repositories there are. The search also finds the owner's public
+ * repositories, so only the repositories the installation was given are kept.
+ * Throws on error, so a failed read is never mistaken for "no pull requests".
  *
  * ponytail: stops at 300. A workspace that changes more pull requests than that
  * in the window loses the oldest; page further when one does.
@@ -542,6 +544,11 @@ export async function listRecentPrs(
   const octokit = (await getInstallationOctokit(installationId)) as unknown as {
     graphql: <T>(query: string, vars: Record<string, unknown>) => Promise<T>;
   };
+
+  // shortcut: filtered after the search, so the 300 cap counts pull requests in
+  // repositories the installation was not given; put repo: qualifiers in the
+  // query if an owner's other public repositories crowd the chosen ones out.
+  const chosen = new Set((await listInstallationRepos(installationId)).map((r) => r.full_name.toLowerCase()));
 
   const prs: GithubRecentPr[] = [];
   let after: string | null = null;
@@ -557,6 +564,7 @@ export async function listRecentPrs(
           updatedAt?: string;
           mergedAt?: string | null;
           headRefName?: string | null;
+          isCrossRepository?: boolean;
           author?: { login?: string } | null;
           repository?: { nameWithOwner?: string };
         } | null>;
@@ -566,7 +574,7 @@ export async function listRecentPrs(
         search(query: $q, type: ISSUE, first: $n, after: $after) {
           pageInfo { hasNextPage endCursor }
           nodes { ... on PullRequest {
-            number title state createdAt updatedAt mergedAt headRefName
+            number title state createdAt updatedAt mergedAt headRefName isCrossRepository
             author { login }
             repository { nameWithOwner }
           } }
@@ -578,6 +586,7 @@ export async function listRecentPrs(
     for (const node of data.search?.nodes ?? []) {
       // A node that is not a pull request comes back as an empty object.
       if (!node || typeof node.number !== "number" || !node.repository?.nameWithOwner || !node.createdAt) continue;
+      if (!chosen.has(node.repository.nameWithOwner.toLowerCase())) continue;
       const raw = (node.state ?? "OPEN").toUpperCase();
       prs.push({
         repo: node.repository.nameWithOwner,
@@ -585,6 +594,7 @@ export async function listRecentPrs(
         title: node.title ?? "",
         authorLogin: node.author?.login ?? null,
         headBranch: node.headRefName ?? null,
+        fromFork: node.isCrossRepository !== false, // missing reads as a fork, the safe side
         state: raw === "MERGED" ? "merged" : raw === "CLOSED" ? "closed" : "open",
         openedAt: node.createdAt,
         mergedAt: node.mergedAt ?? null,

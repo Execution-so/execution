@@ -32,7 +32,7 @@ export const STATIC_SKILLS: PaceSkill[] = ([
     oneLiner: "(always available) strategy reads + workflow control",
     toolNames: [
       "get_current_focus", "get_plan_details", "get_kr_details",
-      "get_recent_checkins", "get_drift_findings",
+      "get_recent_checkins", "get_drift_findings", "list_tasks",
       "plan_workflow", "update_step", "load_skill",
       // Phase 1 Integration Intelligence:
       "note_integration_knowledge", "recall_integration_knowledge",
@@ -46,7 +46,7 @@ export const STATIC_SKILLS: PaceSkill[] = ([
     name: "okr-strategy",
     oneLiner: "create/update OKRs, initiatives, check-ins, decisions; invite teammates",
     toolNames: [
-      "create_okr", "create_initiative", "update_okr_status",
+      "create_okr", "create_initiative", "create_task", "update_okr_status",
       ...acts("auto_checkin"), "capture_decision", "check_plan_overlap", "invite_team_member",
     ],
   },
@@ -126,7 +126,7 @@ export async function getWorkspaceSkills(workspaceId: string): Promise<PaceSkill
         skill.gate.kind === "github"
           ? !!(await storage.getGithubInstallationByWorkspace(workspaceId))
           : skill.gate.kind === "oauth"
-            ? await storage.isIntegrationTypeConnected(workspaceId, skill.gate.type)
+            ? await storage.isNativeIntegrationConnected(workspaceId, skill.gate.type) // a Composio row gets composio:<app>
             : false; // composio gates are never on STATIC_SKILLS
       if (connected) out.push(skill);
     }

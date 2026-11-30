@@ -99,7 +99,7 @@ export function SinceLastVisitStrip() {
       <span
         style={{
           flex: 1,
-          font: '500 13px/1.4 Inter, system-ui, sans-serif',
+          font: '500 13px/1.4 var(--sans)',
           color: tokens.fg[3],
         }}
       >

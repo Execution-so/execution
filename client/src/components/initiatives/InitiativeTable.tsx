@@ -51,7 +51,7 @@ export function InitiativeTable({
             padding: "10px 18px",
             background: tokens.bg.subtle,
             borderBottom: `1px solid ${tokens.border.subtle}`,
-            font: '600 10.5px/1 "JetBrains Mono", ui-monospace, monospace',
+            font: '600 10.5px/1 var(--mono)',
             letterSpacing: "0.1em",
             color: tokens.fg.muted,
             textTransform: "uppercase",

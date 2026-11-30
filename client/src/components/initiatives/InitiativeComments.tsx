@@ -104,7 +104,7 @@ export function InitiativeComments({
         <MessageSquare size={16} style={{ color: tokens.fg[4] }} />
         <h3
           style={{
-            font: "600 13px/1 Inter, system-ui",
+            font: "600 13px/1 var(--sans)",
             color: tokens.fg[3],
           }}
         >

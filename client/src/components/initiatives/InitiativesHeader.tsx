@@ -32,7 +32,7 @@ export function InitiativesHeader({
       {/* Breadcrumb */}
       <div
         className="flex items-center gap-2 mb-3"
-        style={{ font: '500 12px/1 Inter, system-ui, sans-serif' }}
+        style={{ font: '500 12px/1 var(--sans)' }}
       >
         <Link href="/dashboard">
           <span className="cursor-pointer" style={{ color: tokens.fg[4] }}>
@@ -47,7 +47,7 @@ export function InitiativesHeader({
         <div>
           <h1
             style={{
-              font: '700 30px/1.1 Inter, system-ui, sans-serif',
+              font: '700 30px/1.1 var(--sans)',
               letterSpacing: "-0.025em",
               color: tokens.fg[1],
               margin: 0,
@@ -57,7 +57,7 @@ export function InitiativesHeader({
           </h1>
           <p
             style={{
-              font: '400 13.5px/1.5 Inter, system-ui, sans-serif',
+              font: '400 13.5px/1.5 var(--sans)',
               color: tokens.fg[4],
               margin: "6px 0 0",
               maxWidth: 720,
@@ -82,7 +82,7 @@ export function InitiativesHeader({
               borderRadius: 8,
               background: tokens.bg.surface,
               border: `1px solid ${tokens.border.default}`,
-              font: '500 12.5px/1 Inter, system-ui, sans-serif',
+              font: '500 12.5px/1 var(--sans)',
               color: tokens.fg[3],
               cursor: "pointer",
             }}
@@ -103,7 +103,7 @@ export function InitiativesHeader({
               borderRadius: 8,
               background: tokens.gradient.primary,
               border: `1px solid ${tokens.accent.violet}80`,
-              font: '600 12.5px/1 Inter, system-ui, sans-serif',
+              font: '600 12.5px/1 var(--sans)',
               color: tokens.bg.canvas,
               cursor: newInitiativeDisabled ? "not-allowed" : "pointer",
               boxShadow: tokens.gradient.primaryShadow,

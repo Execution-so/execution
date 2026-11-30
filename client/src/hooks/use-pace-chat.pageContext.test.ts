@@ -26,6 +26,11 @@ describe("getPageContext (frontend payload shape)", () => {
     expect(ctx.page).toBe("Plans");
   });
 
+  it("names the roadmaps list and a saved roadmap apart", () => {
+    expect(getPageContext("/roadmap", "")).toEqual({ page: "Roadmaps", section: "Roadmap list", pathname: "/roadmap" });
+    expect(getPageContext("/roadmap/rm-1", "")).toEqual({ page: "Roadmap", section: "Saved roadmap", pathname: "/roadmap/rm-1" });
+  });
+
   it("returns pathname for unknown paths", () => {
     const ctx = getPageContext("/some-unknown-route", "");
     expect(ctx.pathname).toBe("/some-unknown-route");

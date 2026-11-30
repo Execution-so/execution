@@ -59,7 +59,7 @@ export function SuggestionTipCard({
         borderRadius: 10,
         textAlign: "left",
         cursor: "pointer",
-        font: '400 14px/1.5 Inter, system-ui, sans-serif',
+        font: '400 14px/1.5 var(--sans)',
         color: tokens.fg[3],
         transition: "border-color 120ms, background 120ms",
         ...style,

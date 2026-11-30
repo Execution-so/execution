@@ -66,7 +66,7 @@ export function InitiativeStatusSummary({ counts, highlight }: InitiativeStatusS
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                font: '700 16px Inter, system-ui, sans-serif',
+                font: '700 16px var(--sans)',
                 color: c.color,
                 flexShrink: 0,
               }}
@@ -76,7 +76,7 @@ export function InitiativeStatusSummary({ counts, highlight }: InitiativeStatusS
             <div style={{ minWidth: 0 }}>
               <div
                 style={{
-                  font: '600 12px/1.2 Inter, system-ui, sans-serif',
+                  font: '600 12px/1.2 var(--sans)',
                   color: tokens.fg[1],
                 }}
               >
@@ -84,7 +84,7 @@ export function InitiativeStatusSummary({ counts, highlight }: InitiativeStatusS
               </div>
               <div
                 style={{
-                  font: '400 10.5px/1.3 Inter, system-ui, sans-serif',
+                  font: '400 10.5px/1.3 var(--sans)',
                   color: tokens.fg.muted,
                   marginTop: 3,
                 }}

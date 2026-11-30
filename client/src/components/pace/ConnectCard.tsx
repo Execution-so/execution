@@ -89,11 +89,11 @@ export function ConnectCard({ card, workspaceId, workspaceRole }: ConnectCardPro
     gap: 12,
   };
   const titleStyle: CSSProperties = {
-    font: "500 14px/1.3 Inter, sans-serif",
+    font: "500 14px/1.3 var(--sans)",
     color: tokens.fg[1],
   };
   const blurbStyle: CSSProperties = {
-    font: "400 12px/1.4 Inter, sans-serif",
+    font: "400 12px/1.4 var(--sans)",
     color: tokens.fg[4],
     marginTop: 2,
   };
@@ -106,7 +106,7 @@ export function ConnectCard({ card, workspaceId, workspaceRole }: ConnectCardPro
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    font: "600 14px/1 Inter, sans-serif",
+    font: "600 14px/1 var(--sans)",
     flexShrink: 0,
   };
 
@@ -157,7 +157,7 @@ export function ConnectCard({ card, workspaceId, workspaceRole }: ConnectCardPro
               gap: 6,
               maxWidth: 180,
               color: tokens.fg[4],
-              font: "400 12px/1.3 Inter, sans-serif",
+              font: "400 12px/1.3 var(--sans)",
             }}
           >
             <Lock size={12} aria-hidden="true" style={{ flexShrink: 0 }} />

@@ -114,6 +114,7 @@ export function GithubAppSetup({
       <button type="submit" className="btn btn-ink mt-3" disabled={!!waitFor || leaving}>
         {leaving ? copy.creating : copy.create}
       </button>
+      {!waitFor && <p className="mt-2 text-(--ink-2) max-w-(--measure)">{copy.confirmHint}</p>}
     </form>
   );
 }

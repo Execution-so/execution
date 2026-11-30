@@ -27,7 +27,7 @@ export function InitiativePaceSays({ workspaceId, initiativeId }: Props) {
     >
       <div
         style={{
-          font: '600 10.5px/1 "JetBrains Mono", monospace',
+          font: '600 10.5px/1 var(--mono)',
           letterSpacing: "0.1em",
           textTransform: "uppercase",
           color: tokens.accent.violetLight,
@@ -36,10 +36,10 @@ export function InitiativePaceSays({ workspaceId, initiativeId }: Props) {
       >
         Pace says
       </div>
-      <div style={{ font: "500 14px/1.4 Inter, system-ui", color: tokens.fg[2], marginBottom: 4 }}>
+      <div style={{ font: "500 14px/1.4 var(--sans)", color: tokens.fg[2], marginBottom: 4 }}>
         {insight.title}
       </div>
-      <div style={{ font: "400 13px/1.5 Inter, system-ui", color: tokens.fg[4] }}>{insight.body}</div>
+      <div style={{ font: "400 13px/1.5 var(--sans)", color: tokens.fg[4] }}>{insight.body}</div>
       <button
         type="button"
         onClick={() => openChat(`About this initiative: ${insight.title}. ${insight.body}`)}

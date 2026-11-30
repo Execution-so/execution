@@ -100,10 +100,21 @@ export const tokens = {
     neutral: { bg: "#F5F3EF", fg: "#6D665F", border: "#E7E2DA" },
   },
   font: {
-    sans: "Inter, system-ui, sans-serif",
-    serif: "'Instrument Serif', 'Iowan Old Style', Georgia, serif",
-    mono: '"JetBrains Mono", ui-monospace, Menlo, monospace',
+    sans: "var(--sans)",
+    serif: "var(--serif)",
+    mono: 'var(--mono)',
   },
 } as const;
 
 export type Tokens = typeof tokens;
+
+// The kit's five mono-tag hues, the only colours in the editorial palette
+// meant to sit as flat swatches: the team colour picker, and the fallback
+// for a team with no colour on the roadmap.
+export const TEAM_COLORS: string[] = [
+  tokens.monoTag.violet.fg,
+  tokens.monoTag.green.fg,
+  tokens.monoTag.amber.fg,
+  tokens.monoTag.red.fg,
+  tokens.monoTag.neutral.fg,
+];

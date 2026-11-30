@@ -1,4 +1,20 @@
+import type { Request } from "express";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+
+// Behind Railway's edge, req.ip is one of several rotating proxy addresses, so
+// it splits one client across buckets and puts strangers in the same bucket
+// (found on the 2026-11-28 prod retest). The edge sets X-Real-IP to the client
+// address. Off Railway a client could send that header itself, so it is read
+// only on Railway. Audit rows and the contact form record this address.
+export function clientIp(req: Request): string | undefined {
+  const real = process.env.RAILWAY_DEPLOYMENT_ID ? req.get("x-real-ip")?.trim() : undefined;
+  return real || req.ip;
+}
+
+// The limiters' key: ipKeyGenerator groups IPv6 by subnet so a user cannot rotate.
+export function clientKey(req: Request): string {
+  return ipKeyGenerator(clientIp(req) || "");
+}
 
 // The envelope, with the specific line as the error the client shows.
 const json429 = (message: string) => ({ success: false, error: message });
@@ -8,7 +24,37 @@ export const loginLimiter = rateLimit({
   limit: 5,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  keyGenerator: clientKey,
   message: json429("Too many login attempts. Try again in 15 minutes."),
+});
+
+// A second layer behind the per-address limits: one account guessed from many
+// addresses (#538 security review). Keyed by the typed email, lowercased; a
+// request with no email falls back to the address. The cost, accepted by
+// Sohaib on 2026-11-28: a stranger can block one email's password sign in for
+// 15 minutes; magic link and GitHub still work, and the message says so.
+const emailKey = (req: Request): string => {
+  const email = typeof req.body?.email === "string" ? req.body.email.toLowerCase().trim() : "";
+  return email ? `email:${email}` : clientKey(req);
+};
+
+export const loginEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: emailKey,
+  message: json429("Too many failed sign in attempts for this email. Try again in 15 minutes, or sign in with a magic link."),
+});
+
+export const passwordResetEmailLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: emailKey,
+  message: json429("Too many password reset requests. Try again in an hour."),
 });
 
 export const signupLimiter = rateLimit({
@@ -16,6 +62,7 @@ export const signupLimiter = rateLimit({
   limit: 5,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  keyGenerator: clientKey,
   message: json429("Too many signups from this address. Try again in an hour."),
 });
 
@@ -24,6 +71,7 @@ export const passwordResetLimiter = rateLimit({
   limit: 3,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  keyGenerator: clientKey,
   message: json429("Too many password reset requests. Try again in an hour."),
 });
 
@@ -32,6 +80,7 @@ export const tokenSubmitLimiter = rateLimit({
   limit: 10,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  keyGenerator: clientKey,
   message: json429("Too many attempts. Try again later."),
 });
 
@@ -47,7 +96,7 @@ export const streamTokenLimiter = rateLimit({
   // bypass limits). Acceptable for closed-beta scope; revisit when scaling
   // (could move limiter after requireAuth, but then unauth probes wouldn't
   // be rate-limited at all).
-  keyGenerator: (req: any) => req.user?.id || ipKeyGenerator(req.ip),
+  keyGenerator: (req: any) => req.user?.id || clientKey(req),
 });
 
 // Per-workspace cap for AI narrative compute endpoints (Pace Ch.5 plan-detail
@@ -69,7 +118,7 @@ export const aiNarrativeLimiter = rateLimit({
     const wsId = req.params?.workspaceId;
     if (wsId) return `ws:${wsId}`;
     if (req.user?.id) return `u:${req.user.id}`;
-    return ipKeyGenerator(req.ip);
+    return clientKey(req);
   },
 });
 
@@ -81,5 +130,16 @@ export const sharedReportLimiter = rateLimit({
   limit: 60,
   standardHeaders: "draft-7",
   legacyHeaders: false,
+  keyGenerator: clientKey,
+  message: json429("Too many requests. Try again in a few minutes."),
+});
+
+// The public read of a shared roadmap: the same rule as a shared report.
+export const sharedRoadmapLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: clientKey,
   message: json429("Too many requests. Try again in a few minutes."),
 });

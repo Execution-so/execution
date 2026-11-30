@@ -155,7 +155,7 @@ export function CommandPalette({ open, onOpenChange, features }: Props) {
             style={{
               padding: "8px 12px",
               color: tokens.fg[4],
-              font: '500 11px/1.4 "JetBrains Mono", monospace',
+              font: '500 11px/1.4 var(--mono)',
             }}
           >
             Couldn't load search index - try ⌘K again in a moment.
@@ -215,7 +215,7 @@ function EntitySearchSection<T extends { id: string }>({
             style={{
               padding: "6px 8px",
               color: tokens.fg[4],
-              font: '500 11px/1.4 "JetBrains Mono", monospace',
+              font: '500 11px/1.4 var(--mono)',
             }}
           >
             Showing first {items.length}. Refine query for more.

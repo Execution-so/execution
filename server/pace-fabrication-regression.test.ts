@@ -6,7 +6,9 @@ import type Anthropic from "@anthropic-ai/sdk";
 // layer. Relative paths assume this file lives at top-level `server/` per the
 // Phase 4 convention used by `server/pulse-system-prompt-shape.test.ts`.
 
-vi.mock("@shared/schema", () => ({
+vi.mock("@shared/schema", async (importOriginal) => ({
+  // The real module first (shared/roadmaps.ts and shared/tasks.ts read enums at load), then the stubbed tables.
+  ...(await importOriginal<typeof import("@shared/schema")>()),
   plans: { _table: "plans" },
   objectives: { _table: "objectives" },
   keyResults: { _table: "keyResults" },

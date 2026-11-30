@@ -33,6 +33,7 @@ export { strategyRoomsCopy } from "./strategyRooms";
 export { activityCopy } from "./activity";
 export { memoryCopy } from "./memory";
 export { whereWereWeCopy } from "./whereWereWe";
+export { tasksCopy } from "./tasks";
 
 import { commonCopy } from "./common";
 import { momentumCopy } from "./momentum";
@@ -55,6 +56,7 @@ import { strategyRoomsCopy } from "./strategyRooms";
 import { activityCopy } from "./activity";
 import { memoryCopy } from "./memory";
 import { whereWereWeCopy } from "./whereWereWe";
+import { tasksCopy } from "./tasks";
 
 /**
  * Aggregate copy bag. Use this when you need a single object - most
@@ -82,6 +84,7 @@ export const copy = {
   activity: activityCopy,
   memory: memoryCopy,
   whereWereWe: whereWereWeCopy,
+  tasks: tasksCopy,
 } as const;
 
 export type Copy = typeof copy;

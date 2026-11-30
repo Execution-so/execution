@@ -1,6 +1,6 @@
 import type { OnboardingDraftKR } from "@shared/onboarding";
 import { tokens } from "@/lib/design-tokens";
-import { formatKRValue } from "@/lib/utils";
+import { formatKrAmount, unitOnEachNumber } from "@/lib/format-metric";
 import { onboardingCopy } from "@/lib/copy/onboarding";
 import { prettySource } from "../PulledNumbers";
 
@@ -11,13 +11,13 @@ interface KrDraftRowProps {
 }
 
 export function KrDraftRow({ kr, auto = false }: KrDraftRowProps) {
-  const unit = kr.unit ? ` ${kr.unit}` : "";
-  // A baseline shows as "31 → 93 users"; with none, Pace's target stands alone
-  // as a proposal and the caption says there is no baseline yet.
+  // A baseline shows as "31 → 93 users" or "$250,000 → $1,000,000"; with none,
+  // Pace's target stands alone as a proposal and the caption says there is no baseline yet.
+  const target = formatKrAmount(kr.target, kr.unit);
   const valueLabel =
     kr.baseline == null
-      ? `${formatKRValue(kr.target)}${unit}`
-      : `${formatKRValue(kr.baseline)} → ${formatKRValue(kr.target)}${unit}`;
+      ? target
+      : `${formatKrAmount(kr.baseline, unitOnEachNumber(kr.unit) ? kr.unit : null)} → ${target}`;
   const caption =
     kr.baseline == null
       ? onboardingCopy.success.noBaseline
@@ -32,7 +32,7 @@ export function KrDraftRow({ kr, auto = false }: KrDraftRowProps) {
         gap: 10,
         padding: "8px 0",
         borderTop: `1px solid ${tokens.border.subtle}`,
-        font: "400 12.5px/1.4 Inter",
+        font: "400 12.5px/1.4 var(--sans)",
       }}
       data-testid="kr-draft-row"
     >
@@ -46,13 +46,13 @@ export function KrDraftRow({ kr, auto = false }: KrDraftRowProps) {
         </span>
         {caption && <span className="caption block">{caption}</span>}
       </span>
-      <span style={{ font: '500 11px/1 "JetBrains Mono"', color: tokens.fg.muted, flexShrink: 0 }}>
+      <span style={{ font: '500 11px/1 var(--mono)', color: tokens.fg.muted, flexShrink: 0 }}>
         {valueLabel}
       </span>
       {auto && (
         <span
           style={{
-            font: '500 9px/1 "JetBrains Mono"',
+            font: '500 9px/1 var(--mono)',
             letterSpacing: "0.1em",
             textTransform: "uppercase",
             color: tokens.accent.violetLight,

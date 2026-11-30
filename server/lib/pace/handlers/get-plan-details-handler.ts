@@ -31,8 +31,9 @@ export interface PlanDetailsData {
       id: string;
       title: string;
       status: string;
-      currentValue: number;
-      baseline: number;
+      currentValue: number | null;
+      // null is "no baseline yet": the first check-in sets it. Never report it as 0.
+      baseline: number | null;
       target: number;
       unit: string;
     }>;
@@ -79,8 +80,8 @@ export async function getPlanDetails(
           id: kr.id,
           title: kr.title,
           status: liveKrStatus(kr, plan!.timePeriodStart, plan!.timePeriodEnd),
-          currentValue: Number(kr.currentValue ?? 0),
-          baseline: Number(kr.baseline ?? 0),
+          currentValue: kr.currentValue == null ? null : Number(kr.currentValue),
+          baseline: kr.baseline == null ? null : Number(kr.baseline),
           target: Number(kr.target ?? 0),
           unit: kr.unit ?? "",
         })),

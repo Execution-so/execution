@@ -1598,6 +1598,30 @@ export async function getWorkspaceInitiatives(
   });
 }
 
+/** Creates an initiative and its Key Result link(s) together: both rows or neither (R6). */
+export async function createInitiativeWithKrLinks(
+  data: InsertInitiative,
+  keyResultIds: string[],
+): Promise<Initiative> {
+  const init = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(initiatives).values(data).returning();
+    for (const keyResultId of keyResultIds) {
+      await tx.insert(initiativeKrLinks).values({ initiativeId: row.id, keyResultId });
+    }
+    return row;
+  });
+  logStrategyEvent({
+    workspaceId: init.workspaceId,
+    eventType: "initiative_created",
+    entityType: "initiative",
+    entityId: init.id,
+    userId: init.ownerId,
+    source: "manual",
+    payload: { title: init.title, status: init.status },
+  });
+  return init;
+}
+
 export async function createInitiative(
   data: InsertInitiative
 ): Promise<Initiative> {
@@ -1723,6 +1747,7 @@ export async function getWorkspaceRoadmapData(
     keyResult: KeyResult;
     objectiveTitle: string;
     objectiveId: string;
+    planId: string;
     planName: string;
     initiatives: RoadmapInitiative[];
   }>;
@@ -1763,6 +1788,7 @@ export async function getWorkspaceRoadmapData(
     keyResult: KeyResult;
     objectiveTitle: string;
     objectiveId: string;
+    planId: string;
     planName: string;
     initiatives: RoadmapInitiative[];
   }> = [];
@@ -1889,6 +1915,7 @@ export async function getWorkspaceRoadmapData(
             keyResult: kr,
             objectiveTitle: obj.title,
             objectiveId: obj.id,
+            planId: plan.id,
             planName: plan.name,
             // Hydrated with real assignees below via a single batched query.
             initiatives: linkedInitiatives.map((i) => ({ ...i, assignees: [] })),
@@ -2227,7 +2254,8 @@ export async function getUserConversations(workspaceId: string, userId: string) 
       title: pulseConversations.title,
       updatedAt: pulseConversations.updatedAt,
       createdAt: pulseConversations.createdAt,
-      messageCount: sql<number>`(SELECT COUNT(*) FROM pulse_messages WHERE conversation_id = ${pulseConversations.id})`.as("message_count"),
+      // Spelled out: drizzle renders the column as a bare "id" here, which the subquery reads as pulse_messages.id.
+      messageCount: sql<number>`(SELECT COUNT(*)::int FROM pulse_messages WHERE pulse_messages.conversation_id = pulse_conversations.id)`.as("message_count"),
     })
     .from(pulseConversations)
     .where(
@@ -4166,6 +4194,23 @@ export async function hasAnyIntegrationConnected(workspaceId: string): Promise<b
  * True if the workspace has the given OAuth integration type connected
  * ("connected" = integrations.status = 'active'). Cheap indexed read.
  */
+/** An active connection Pace's native tools can use; a Composio row has its own tools. */
+export async function isNativeIntegrationConnected(workspaceId: string, type: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: integrations.id })
+    .from(integrations)
+    .where(
+      and(
+        eq(integrations.workspaceId, workspaceId),
+        eq(integrations.integrationType, type),
+        eq(integrations.status, "active"),
+        eq(integrations.substrate, "native"),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function isIntegrationTypeConnected(
   workspaceId: string,
   type: string, // widened: accepts native ("jira"|"linear"|"clickup"|"slack") + composio catalog keys

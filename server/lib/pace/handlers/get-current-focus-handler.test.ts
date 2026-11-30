@@ -5,6 +5,7 @@ vi.mock("../../../storage", () => ({
   getInitiative: vi.fn(),
   getStrategyRoom: vi.fn(),
 }));
+vi.mock("../../roadmaps/storage", () => ({ getRoadmapInWorkspace: vi.fn() }));
 vi.mock("../../../storage-scoped", () => ({
   getKeyResultInWorkspace: vi.fn(),
   getObjectiveInWorkspace: vi.fn(),
@@ -12,6 +13,8 @@ vi.mock("../../../storage-scoped", () => ({
 
 import { resolveCurrentFocus } from "./get-current-focus-handler";
 import * as storage from "../../../storage";
+import { matchRoutePattern } from "../route-patterns";
+import * as roadmapStorage from "../../roadmaps/storage";
 import * as storageScoped from "../../../storage-scoped";
 
 const baseCtx = {
@@ -116,5 +119,30 @@ describe("resolveCurrentFocus", () => {
       status: "ok",
       data: { kind: "room", id: "r_1", name: "Q3 Strategy Sync", workspaceScope: { workspaceId: "ws_1" } },
     });
+  });
+
+  // protects=Pace knows which saved roadmap is open; fails_when=a roadmap URL resolves to none or the wrong fields
+  it("matches /roadmap/:id and not a bare /roadmap", () => {
+    expect(matchRoutePattern("/roadmap/r1")).toEqual({ kind: "roadmap", id: "r1" });
+    expect(matchRoutePattern("/roadmap")).toBeNull();
+  });
+
+  it("resolves /roadmap/:id to name, view type and grouping", async () => {
+    (roadmapStorage.getRoadmapInWorkspace as any).mockResolvedValue({ id: "r1", name: "By team", viewType: "timeline", config: { groupBy: "team" } });
+    const ctx = { ...baseCtx, pageContext: { pathname: "/roadmap/r1" } };
+    const result = await resolveCurrentFocus({}, ctx as any);
+    expect(result).toEqual({
+      status: "ok",
+      data: { kind: "roadmap", id: "r1", name: "By team", roadmap: { viewType: "timeline", groupBy: "team" }, workspaceScope: { workspaceId: "ws_1" } },
+    });
+    expect(roadmapStorage.getRoadmapInWorkspace).toHaveBeenCalledWith("r1", "ws_1");
+  });
+
+  // protects=another workspace's roadmap looks like a missing one; fails_when=the scoped reader's null becomes anything but not_found
+  it("returns not_found when the scoped reader finds no roadmap", async () => {
+    (roadmapStorage.getRoadmapInWorkspace as any).mockResolvedValue(null);
+    const ctx = { ...baseCtx, pageContext: { pathname: "/roadmap/r_OTHER" } };
+    const result = await resolveCurrentFocus({}, ctx as any);
+    expect(result).toEqual({ status: "not_found", reason: expect.stringContaining("not found") });
   });
 });

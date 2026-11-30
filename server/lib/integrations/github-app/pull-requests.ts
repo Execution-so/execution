@@ -21,10 +21,11 @@ import type {
 } from "@shared/github-pull-requests";
 import { db } from "../../../db";
 import { getGithubInstallationByWorkspace } from "../../../storage";
-import { getModelClient } from "../../ai/provider";
+import { getModelClient, isAiConfigured, type ModelRole } from "../../ai/provider";
 import { stripFence } from "../../ai/strip-fence";
 import { checkTokenBudget, consumeTokens } from "../../billing/token-tracker";
 import { listRecentPrs, type GithubRecentPr } from "./client";
+import { recordPullRequestTask, workspaceTeamKeys } from "../../tasks/pr-link";
 
 export const PR_WINDOW_DAYS = 30;
 const SYNC_MIN_INTERVAL_MS = 60_000;
@@ -104,7 +105,8 @@ async function runSync(workspaceId: string): Promise<PullRequestSyncResult> {
   // ponytail: the key is the repository's name, so a renamed repository's pull
   // requests come back as new rows and the old ones age out of the window.
   // Key on GitHub's own id if that ever confuses someone.
-  const rows = Array.from(unique.values()).map((pr) => ({
+  const recent = Array.from(unique.values());
+  const rows = recent.map((pr) => ({
     workspaceId,
     repoFullName: pr.repo.slice(0, 255),
     number: pr.number,
@@ -117,6 +119,20 @@ async function runSync(workspaceId: string): Promise<PullRequestSyncResult> {
     lastActivityAt: new Date(pr.lastActivityAt),
   }));
 
+  const stored = await storedPullRequests(workspaceId, rows);
+  await upsertPullRequestRows(rows);
+  const teamKeys = await workspaceTeamKeys(workspaceId);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    await recordPullRequestTask({ ...row, fromFork: recent[i].fromFork }, stored.get(`${row.repoFullName}#${row.number}`), teamKeys);
+  }
+
+  lastSyncAt.set(workspaceId, Date.now());
+  return { status: "synced", count: rows.length };
+}
+
+/** Insert or refresh pull request rows; the sync and the webhook both store through here. */
+export async function upsertPullRequestRows(rows: Array<typeof githubPullRequests.$inferInsert>): Promise<void> {
   for (let i = 0; i < rows.length; i += UPSERT_CHUNK) {
     await db
       .insert(githubPullRequests)
@@ -139,9 +155,31 @@ async function runSync(workspaceId: string): Promise<PullRequestSyncResult> {
         },
       });
   }
+}
 
-  lastSyncAt.set(workspaceId, Date.now());
-  return { status: "synced", count: rows.length };
+/** The stored state and task link of these pull requests of a workspace, by "repo#number". */
+export async function storedPullRequests(
+  workspaceId: string,
+  prs: Array<{ repoFullName: string; number: number }>,
+): Promise<Map<string, { state: "open" | "merged" | "closed"; taskId: string | null }>> {
+  if (prs.length === 0) return new Map();
+  const found = await db
+    .select({
+      repoFullName: githubPullRequests.repoFullName,
+      number: githubPullRequests.number,
+      state: githubPullRequests.state,
+      taskId: githubPullRequests.taskId,
+    })
+    .from(githubPullRequests)
+    .where(
+      and(
+        eq(githubPullRequests.workspaceId, workspaceId),
+        // Repo and number each narrow the read; the map below keeps only exact pairs.
+        inArray(githubPullRequests.repoFullName, Array.from(new Set(prs.map((p) => p.repoFullName)))),
+        inArray(githubPullRequests.number, Array.from(new Set(prs.map((p) => p.number)))),
+      ),
+    );
+  return new Map(found.map((r) => [`${r.repoFullName}#${r.number}`, { state: r.state, taskId: r.taskId }]));
 }
 
 /** Test seam: forget when each workspace was last read. */
@@ -279,11 +317,11 @@ interface UnsortedPr {
 }
 
 export type SuggestOutcome =
-  | { status: "ok"; asked: number; suggestions: PullRequestSuggestion[] }
+  | { status: "ok"; asked: number; unread: number; suggestions: PullRequestSuggestion[] }
   | { status: "budget" };
 
-const SORT_SYSTEM_PROMPT =
-  "You sort GitHub pull requests under the Key Result they serve. Link a pull request only when its title, branch name or repository makes the connection clear. When in doubt, leave it out: a wrong link is worse than a missing one.";
+export const SORT_SYSTEM_PROMPT =
+  "You sort GitHub pull requests under the Key Result whose number the work moves. Most pull requests move none of them: docs, session logs, plans, tests, CI, refactors, dependency bumps and work on other features stay unsorted. Link a pull request only when its title or branch names the same feature, product area or metric as the Key Result. A shared broad word, such as the product's or assistant's name, is not a match on its own. When in doubt, leave it out: a wrong link is worse than a missing one.";
 
 /**
  * Ask the interface model where the pull requests nobody has sorted yet
@@ -294,7 +332,7 @@ export async function suggestKeyResults(workspaceId: string, userId: string): Pr
   const budget = await checkTokenBudget(workspaceId);
   if (!budget.allowed) return { status: "budget" };
 
-  const [unsorted, live] = await Promise.all([
+  const [unsorted, live, counted] = await Promise.all([
     db
       .select({
         id: githubPullRequests.id,
@@ -309,15 +347,29 @@ export async function suggestKeyResults(workspaceId: string, userId: string): Pr
       .orderBy(...newestFirst)
       .limit(SUGGEST_MAX_PRS),
     listSortableKeyResults(workspaceId),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(githubPullRequests)
+      .where(and(inWindow(workspaceId), isNull(githubPullRequests.sortedAt))),
   ]);
+  // Pace reads the newest SUGGEST_MAX_PRS; the rest wait for the next ask.
+  const unread = Math.max(0, Number(counted[0]?.total ?? 0) - unsorted.length);
   // ponytail: the first 200 Key Results reach the prompt. A workspace with more
   // live ones than that needs a narrowing step first (by team, or by plan).
   const candidates = live.slice(0, SUGGEST_MAX_KEY_RESULTS);
   if (unsorted.length === 0 || candidates.length === 0) {
-    return { status: "ok", asked: 0, suggestions: [] };
+    return { status: "ok", asked: 0, unread: 0, suggestions: [] };
   }
 
-  const { client, modelId } = await getModelClient("interface", { workspaceId });
+  // The engine model: on a 2026-11-30 eval (154 pull requests, 3 Key Results)
+  // the interface model linked about two in five wrong with this prompt, the
+  // engine about one in ten. At 80% of the budget it steps down like chat does,
+  // and a policy that names no engine model keeps the interface one.
+  const role: ModelRole =
+    (budget.meterMode === "observe" || budget.usagePercent < 80) && (await isAiConfigured(workspaceId, "engine"))
+      ? "engine"
+      : "interface";
+  const { client, modelId } = await getModelClient(role, { workspaceId });
 
   const suggestions: PullRequestSuggestion[] = [];
   let batches = 0;
@@ -338,7 +390,7 @@ export async function suggestKeyResults(workspaceId: string, userId: string): Pr
       consumeTokens({
         workspaceId,
         userId,
-        model: "interface",
+        model: role,
         modelId,
         requestType: "github_pr_sort",
         promptTokens: response.usage.input_tokens,
@@ -360,7 +412,7 @@ export async function suggestKeyResults(workspaceId: string, userId: string): Pr
   }
   if (failed === batches) throw lastError;
 
-  return { status: "ok", asked: unsorted.length, suggestions };
+  return { status: "ok", asked: unsorted.length, unread, suggestions };
 }
 
 // Titles and branch names are other people's text. The model answers with
@@ -383,37 +435,63 @@ ${prLines}
 For each pull request, pick the ONE Key Result its work clearly serves. Leave a pull request out when no Key Result is a clear match.
 
 Return ONLY a JSON array, with no markdown fences and no commentary:
-[{"pr": <the number after P>, "kr": <the number after K>, "confidence": <0.0 to 1.0>}]
+[{"pr": <the number after P>, "kr": <the number after K>, "evidence": "<words copied from the pull request's title or branch>", "confidence": <0.0 to 1.0>}]
 
 Rules:
 - Use only the numbers from the two lists above.
 - At most one item for each pull request.
+- "evidence" is copied exactly from the pull request's title or branch: the words that name the Key Result's feature, area or metric. No such words means no match.
 - Leave out any match you would give a confidence under ${MIN_CONFIDENCE}.`;
 }
 
-/** Turn the model's answer into suggestions, dropping everything that is not on the two lists. */
+/**
+ * The JSON array that ends the answer. The engine model often reasons in prose
+ * first and puts the array last, against the prompt; on 2026-11-30 that
+ * dropped every link of a production sort.
+ */
+function lastJsonArray(text: string): unknown[] | null {
+  const end = text.lastIndexOf("]");
+  for (let start = text.indexOf("["); start !== -1 && start < end; start = text.indexOf("[", start + 1)) {
+    try {
+      const parsed: unknown = JSON.parse(text.slice(start, end + 1));
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      // not the array yet: a bracket in the prose
+    }
+  }
+  return null;
+}
+
+const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Evidence of three or more letters that appears in the pull request's title or branch. */
+function isQuoted(evidence: unknown, pr: { title: string; headBranch: string | null }): boolean {
+  if (typeof evidence !== "string") return false;
+  const quoted = squash(evidence);
+  return quoted.length >= 3 && ` ${squash(`${pr.title} ${pr.headBranch ?? ""}`)} `.includes(` ${quoted} `);
+}
+
+/** Turn the model's answer into suggestions, dropping everything that is not on the two lists or not grounded in the pull request's own words. */
 export function parseSuggestions(
   text: string,
-  batch: Array<{ id: string }>,
+  batch: Array<{ id: string; title: string; headBranch: string | null }>,
   candidates: Array<{ id: string }>,
 ): PullRequestSuggestion[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(stripFence(text));
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
+  const parsed = lastJsonArray(stripFence(text));
+  if (!parsed) return [];
 
   const byPr = new Map<string, PullRequestSuggestion>();
   for (const item of parsed) {
     if (!item || typeof item !== "object") continue;
-    const { pr, kr, confidence } = item as Record<string, unknown>;
+    const { pr, kr, confidence, evidence } = item as Record<string, unknown>;
     if (typeof pr !== "number" || typeof kr !== "number" || typeof confidence !== "number") continue;
     if (!Number.isInteger(pr) || !Number.isInteger(kr)) continue;
     const pullRequest = batch[pr - 1];
     const keyResult = candidates[kr - 1];
     if (!pullRequest || !keyResult) continue;
+    // The model must quote the pull request's own words; a link it cannot
+    // ground in the title or branch is a guess.
+    if (!isQuoted(evidence, pullRequest)) continue;
     if (!(confidence >= MIN_CONFIDENCE) || byPr.has(pullRequest.id)) continue;
     byPr.set(pullRequest.id, {
       pullRequestId: pullRequest.id,

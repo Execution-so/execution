@@ -78,6 +78,23 @@ export const initiativeStatusEnum = pgEnum("initiative_status", [
   "cancelled",
 ]);
 
+export const taskStatusEnum = pgEnum("task_status", [
+  "backlog",
+  "todo",
+  "in_progress",
+  "done",
+  "cancelled",
+]);
+
+// Declaration order is the sort order (urgent first).
+export const taskPriorityEnum = pgEnum("task_priority", [
+  "urgent",
+  "high",
+  "medium",
+  "low",
+  "none",
+]);
+
 export const krRelationshipTypeEnum = pgEnum("kr_relationship_type", [
   "parent",
   "dependency",
@@ -777,11 +794,17 @@ export const teams = pgTable(
     color: varchar("color", { length: 7 }),
     isDefault: boolean("is_default").default(false).notNull(),
     orderIndex: integer("order_index").default(0),
+    // Built-in tracker: key prefix (ENG in ENG-41), counter and cycle settings.
+    taskKey: varchar("task_key", { length: 5 }),
+    nextTaskNumber: integer("next_task_number").default(1).notNull(),
+    cycleWeeks: integer("cycle_weeks"),
+    cycleStartDay: integer("cycle_start_day").default(1),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     unique("team_workspace_name_unique").on(table.workspaceId, table.name),
+    unique("team_workspace_task_key_unique").on(table.workspaceId, table.taskKey),
     index("teams_workspace_idx").on(table.workspaceId),
     index("teams_parent_idx").on(table.parentTeamId),
   ]
@@ -1170,6 +1193,95 @@ export const initiativeTags = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("initiative_tags_initiative_idx").on(table.initiativeId)]
+);
+
+// ============================================================================
+// BUILT-IN TRACKER (tasks, cycles, comments)
+// ============================================================================
+
+export const cycles = pgTable(
+  "cycles",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    workspaceId: varchar("workspace_id", { length: 36 })
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    teamId: varchar("team_id", { length: 36 })
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [unique("cycles_team_number_unique").on(table.teamId, table.number)]
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    workspaceId: varchar("workspace_id", { length: 36 })
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    teamId: varchar("team_id", { length: 36 })
+      .notNull()
+      .references(() => teams.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    title: varchar("title", { length: 255 }).notNull(),
+    description: text("description"),
+    status: taskStatusEnum("status").default("todo").notNull(),
+    priority: taskPriorityEnum("priority").default("none").notNull(),
+    assigneeId: varchar("assignee_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    creatorId: varchar("creator_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    initiativeId: varchar("initiative_id", { length: 36 }).references(() => initiatives.id, {
+      onDelete: "set null",
+    }),
+    cycleId: varchar("cycle_id", { length: 36 }).references(() => cycles.id, {
+      onDelete: "set null",
+    }),
+    dueDate: date("due_date"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("tasks_team_number_unique").on(table.teamId, table.number),
+    index("tasks_workspace_team_status_idx").on(table.workspaceId, table.teamId, table.status),
+    index("tasks_cycle_idx").on(table.cycleId),
+    index("tasks_initiative_idx").on(table.initiativeId),
+    index("tasks_assignee_idx").on(table.assigneeId),
+  ]
+);
+
+export const taskComments = pgTable(
+  "task_comments",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    workspaceId: varchar("workspace_id", { length: 36 })
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    taskId: varchar("task_id", { length: 36 })
+      .notNull()
+      .references(() => tasks.id, { onDelete: "cascade" }),
+    authorId: varchar("author_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("task_comments_task_idx").on(table.taskId)]
 );
 
 // ============================================================================
@@ -2198,6 +2310,9 @@ export const githubPullRequests = pgTable(
     // Set when a person has placed this pull request, under a Key Result or
     // under none. Pace is only asked about rows where it is still null.
     sortedAt: timestamp("sorted_at", { withTimezone: true }),
+    taskId: varchar("task_id", { length: 36 }).references(() => tasks.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -2208,6 +2323,7 @@ export const githubPullRequests = pgTable(
       table.number
     ),
     index("github_pr_key_result_idx").on(table.keyResultId),
+    index("github_pr_task_idx").on(table.taskId),
   ]
 );
 
@@ -2541,6 +2657,61 @@ export type WatchRule = typeof watchRules.$inferSelect;
 export type WatchRuleFiring = typeof watchRuleFirings.$inferSelect;
 
 // ============================================================================
+// SAVED ROADMAPS
+// ============================================================================
+
+export const roadmapViewTypeEnum = pgEnum("roadmap_view_type", ["timeline", "kanban", "now_next_later"]);
+
+export const roadmaps = pgTable(
+  "roadmaps",
+  {
+    id: varchar("id", { length: 36 })
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    workspaceId: varchar("workspace_id", { length: 36 })
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    viewType: roadmapViewTypeEnum("view_type").notNull().default("timeline"),
+    // Parsed through parseRoadmapConfig (shared/roadmaps.ts) on every read.
+    config: jsonb("config").notNull().default({}),
+    isBuiltIn: boolean("is_built_in").notNull().default(false),
+    createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("roadmaps_workspace_idx").on(table.workspaceId),
+    uniqueIndex("roadmaps_one_built_in")
+      .on(table.workspaceId)
+      .where(sql`is_built_in`),
+  ]
+);
+
+export type Roadmap = typeof roadmaps.$inferSelect;
+
+// One public share link per roadmap. Only the SHA-256 of the token is stored.
+export const roadmapShares = pgTable("roadmap_shares", {
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  workspaceId: varchar("workspace_id", { length: 36 })
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  roadmapId: varchar("roadmap_id", { length: 36 })
+    .notNull()
+    .unique()
+    .references(() => roadmaps.id, { onDelete: "cascade" }),
+  createdByUserId: varchar("created_by_user_id", { length: 36 }).references(() => users.id, {
+    onDelete: "set null",
+  }),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ============================================================================
 // STRATEGY ROOMS & DECISIONS
 // ============================================================================
 
@@ -2794,6 +2965,16 @@ export const insertInitiativeSchema = createInsertSchema(initiatives).omit({
 export const selectInitiativeSchema = createSelectSchema(initiatives);
 export type InsertInitiative = z.infer<typeof insertInitiativeSchema>;
 export type Initiative = typeof initiatives.$inferSelect;
+
+export const insertTaskSchema = createInsertSchema(tasks).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertTask = z.infer<typeof insertTaskSchema>;
+export type Task = typeof tasks.$inferSelect;
+export type TaskComment = typeof taskComments.$inferSelect;
+export type Cycle = typeof cycles.$inferSelect;
 
 // Initiative Comments
 export const insertInitiativeCommentSchema = createInsertSchema(initiativeComments).omit({

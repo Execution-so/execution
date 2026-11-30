@@ -48,9 +48,9 @@ html[data-theme="editorial"] {
   --link-visited: #4A1FA8;
 
   /* type */
-  --serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
-  --sans:  'Inter', system-ui, -apple-system, sans-serif;
-  --mono:  'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --serif: 'Gloock', 'Iowan Old Style', Georgia, serif;
+  --sans:  'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --mono:  'Martian Mono', ui-monospace, Menlo, monospace;
 
   --step--1: 0.8125rem;
   --step-0:  1rem;
@@ -106,10 +106,10 @@ html[data-theme="editorial"] {
 @keyframes bar-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 
 /* ---- base type (colors_and_type.css) ---- */
-html[data-theme="editorial"] body{margin:0;background:var(--paper);color:var(--ink-1);font:400 var(--step-0)/1.65 var(--sans);-webkit-font-smoothing:antialiased;font-feature-settings:'ss01','cv11'}
+html[data-theme="editorial"] body{margin:0;background:var(--paper);color:var(--ink-1);font:400 var(--step-0)/1.65 var(--sans);-webkit-font-smoothing:antialiased;font-synthesis:none}
 
 html[data-theme="editorial"] .display{font-family:var(--serif);font-weight:400;letter-spacing:-.02em;line-height:.98;color:var(--ink-1);margin:0}
-html[data-theme="editorial"] .display em{font-style:italic;color:var(--ed-accent)}
+html[data-theme="editorial"] .display em{font-style:normal;color:var(--ed-accent)}
 /* App defaults (T4): serif page titles at step-3, plain paragraphs, inherited links. */
 html[data-theme="editorial"] h1{font:400 var(--step-3)/1.1 var(--serif);letter-spacing:-.02em;margin:0}
 html[data-theme="editorial"] h2{font:500 var(--step-1)/1.3 var(--sans);letter-spacing:-.01em;margin:0}
@@ -307,7 +307,7 @@ html[data-theme="editorial"] .nudge{display:block;padding:12px 14px;background:v
 html[data-theme="editorial"] .nudge .body{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;padding:0;margin:6px 0 8px;font:400 var(--step--1)/1.5 var(--sans);color:var(--ink-2)}
 html[data-theme="editorial"] .nudge a{color:var(--ed-accent);font:500 var(--step--1)/1 var(--sans)}
 html[data-theme="editorial"] .rulehead{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:24px 0 12px}
-html[data-theme="editorial"] .rulehead h2{font:500 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
+html[data-theme="editorial"] .rulehead :is(h2,h3){font:500 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);white-space:nowrap}
 html[data-theme="editorial"] .rulehead::after{content:"";flex:1;height:1px;background:var(--rule)}
 html[data-theme="editorial"] .rulehead .actions{display:flex;gap:8px;order:3}
 html[data-theme="editorial"] .tbl{overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--rule-strong) transparent}
@@ -386,4 +386,11 @@ html[data-theme="editorial"] a.cite,
 html[data-theme="editorial"] button.cite{display:inline-flex;align-items:center;cursor:pointer;text-decoration:none}
 html[data-theme="editorial"] a.cite:hover,
 html[data-theme="editorial"] button.cite:hover{border-color:var(--rule-strong)}
+/* Roadmap board views (design review D6): a moved card fades from the accent
+   tint back to its own surface once, so the eye finds it in its new column. */
+@keyframes board-moved{from{background-color:var(--ed-accent-tint)}}
+html[data-theme="editorial"] .board-moved{animation:board-moved 600ms var(--ease)}
+@media (prefers-reduced-motion: reduce){
+  html[data-theme="editorial"] .board-moved{animation:none}
+}
 }

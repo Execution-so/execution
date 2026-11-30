@@ -44,6 +44,9 @@ export default defineConfig({
         manualChunks: {
           'vendor-react': ['react', 'react-dom'],
           'vendor-recharts': ['recharts'],
+          // Its own chunk: recharts depends on clsx too, and with clsx inside
+          // vendor-recharts every page loaded the chart library to get it.
+          'vendor-clsx': ['clsx'],
           'vendor-framer': ['framer-motion'],
           'vendor-radix': [
             '@radix-ui/react-dialog',

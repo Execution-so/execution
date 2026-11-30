@@ -12,7 +12,8 @@ export const getKrDetailsTool: PaceTool<GetKrDetailsInput, GetKrDetailsOutput> =
     "linked initiatives, KR relationships. Call this when the user asks about a specific KR's progress, " +
     "values, or recent activity. The INTERNAL KR ID MAP lists titles + statuses + IDs only — for any " +
     "value, trend, or detail question, call this tool. Returns fresh values; do not infer numbers from " +
-    "cached snapshot data.",
+    "cached snapshot data. A null baseline or currentValue means no baseline yet (the first check-in sets " +
+    "it): say so, never call it 0.",
   parallelSafe: true,
   inputSchema: {
     type: "object",
@@ -23,8 +24,16 @@ export const getKrDetailsTool: PaceTool<GetKrDetailsInput, GetKrDetailsOutput> =
         maxLength: 64,
         description: "UUID of the key result to fetch (from INTERNAL KR ID MAP).",
       },
+      title: {
+        type: "string",
+        minLength: 1,
+        maxLength: 200,
+        description:
+          "Instead of keyResultId: the user's words for a Key Result that is not in the INTERNAL KR ID MAP. " +
+          "Matches titles holding every word. Use it before saying a Key Result does not exist.",
+      },
     },
-    required: ["keyResultId"],
+    required: [],
   },
   handler: getKrDetails,
 };

@@ -117,14 +117,14 @@ export function InitiativeRowDesktop({ initiative, team, drift, onClick }: Initi
       {/* Name + desc + chips */}
       <div style={{ minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ font: '600 13.5px/1.3 Inter, system-ui, sans-serif', color: tokens.fg[1] }}>
+          <span style={{ font: '600 13.5px/1.3 var(--sans)', color: tokens.fg[1] }}>
             {initiative.title}
           </span>
           {isDrifting && (
             <Pill
               tone="red"
               dot={false}
-              style={{ padding: "2px 6px", font: '600 9px/1 "JetBrains Mono", ui-monospace, monospace' }}
+              style={{ padding: "2px 6px", font: '600 9px/1 var(--mono)' }}
             >
               DRIFT
             </Pill>
@@ -134,7 +134,7 @@ export function InitiativeRowDesktop({ initiative, team, drift, onClick }: Initi
         {initiative.description && (
           <div
             style={{
-              font: '400 11.5px/1.3 Inter, system-ui, sans-serif',
+              font: '400 11.5px/1.3 var(--sans)',
               color: tokens.fg.muted,
               marginTop: 4,
               overflow: "hidden",
@@ -156,7 +156,7 @@ export function InitiativeRowDesktop({ initiative, team, drift, onClick }: Initi
                 borderRadius: 4,
                 background: tokens.monoTag.violet.bg,
                 border: `1px solid ${tokens.monoTag.violet.border}`,
-                font: '500 10px/1 Inter, system-ui, sans-serif',
+                font: '500 10px/1 var(--sans)',
                 color: tokens.monoTag.violet.fg,
               }}
             >
@@ -184,7 +184,7 @@ export function InitiativeRowDesktop({ initiative, team, drift, onClick }: Initi
                 borderRadius: 4,
                 background: tokens.bg.subtle,
                 border: `1px solid ${tokens.border.subtle}`,
-                font: '500 10px/1 Inter, system-ui, sans-serif',
+                font: '500 10px/1 var(--sans)',
                 color: tokens.fg[3],
                 maxWidth: 220,
                 overflow: "hidden",
@@ -211,7 +211,7 @@ export function InitiativeRowDesktop({ initiative, team, drift, onClick }: Initi
           display: "inline-flex",
           alignItems: "center",
           gap: 6,
-          font: '500 12px/1 Inter, system-ui, sans-serif',
+          font: '500 12px/1 var(--sans)',
           color: tokens.fg[4],
         }}
       >
@@ -225,7 +225,7 @@ export function InitiativeRowDesktop({ initiative, team, drift, onClick }: Initi
         dot
         style={{
           padding: "3px 8px",
-          font: '600 10px/1 "JetBrains Mono", ui-monospace, monospace',
+          font: '600 10px/1 var(--mono)',
           letterSpacing: "0.06em",
           textTransform: "uppercase",
         }}
@@ -238,7 +238,7 @@ export function InitiativeRowDesktop({ initiative, team, drift, onClick }: Initi
         <ProgressBar pct={pct} />
         <span
           style={{
-            font: '600 12px/1 "JetBrains Mono", ui-monospace, monospace',
+            font: '600 12px/1 var(--mono)',
             color: tokens.fg[3],
             minWidth: 32,
             textAlign: "right",

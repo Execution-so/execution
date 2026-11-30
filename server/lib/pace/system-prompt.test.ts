@@ -19,7 +19,7 @@ import {
   type BudgetCheckSnapshot,
 } from "./system-prompt";
 import { STATIC_SKILLS } from "./skills/registry";
-import { NO_DASH_RULE, PACE_DESCRIBES_RULE } from "./voice-contract";
+import { NO_DASH_RULE, PACE_DESCRIBES_RULE, STATUS_LABEL_RULE } from "./voice-contract";
 
 const baseHealthMetrics = {
   totalOKRs: 4,
@@ -127,6 +127,16 @@ describe("assembleSystemPrompt — output behavior", () => {
     const prompt = build();
     expect(prompt).toContain(PACE_DESCRIBES_RULE);
     expect(prompt).not.toContain("direct, and actionable");
+  });
+
+  // Prod 2026-11-28: Pace told the user an initiative "shows as in_progress"
+  // and a Key Result was "not_started"; the app shows "Active" and "Not Started".
+  it("carries the status label rule, and no longer asks for the exact status string", () => {
+    const prompt = build();
+    expect(prompt).toContain(STATUS_LABEL_RULE);
+    expect(STATUS_LABEL_RULE).toContain('in_progress is "Active"');
+    expect(STATUS_LABEL_RULE).toContain('not_started is "Not Started"');
+    expect(prompt).not.toContain("Honor the exact status string");
   });
 
   it.runIf(isCloud)("carries the connected-app live-read rule (2026-08-24)", () => {
@@ -264,6 +274,11 @@ describe("assembleSystemPrompt — output behavior", () => {
     expect(lines(build({ integrations: [active("clickup")] }))).toEqual(["clickup_create_tasks"]);
     expect(lines(build({ integrations: [active("linear"), { ...active("clickup"), status: "inactive" }] }))).toEqual(["linear_create_issues"]);
     expect(lines(build({ integrations: ["jira", "linear", "clickup", "slack"].map(active) }))).toHaveLength(5);
+    // A Composio connection has its own composio:<app> tools, never the native ones (a dogfood workspace, prod 2026-11-28).
+    const viaComposio = build({ integrations: [{ ...active("linear"), substrate: "composio" }] });
+    expect(lines(viaComposio)).toEqual([]);
+    expect(viaComposio).not.toContain("linear_create_issues");
+    expect(viaComposio).toContain("Connected integrations: linear");
     // The lines around the block keep their own line whatever is connected.
     for (const integrations of [[], [active("clickup")]]) {
       const prompt = build({ integrations });
@@ -301,6 +316,24 @@ describe("assembleSystemPrompt — output behavior", () => {
     });
     expect(promptFull).toContain(HEADER);
     expect(promptFull).toContain('"Increase DAU from 1k to 5k" → at_risk → kr-abc-123');
+  });
+
+  // 2026-11-28 self-host proof: Pace asked the user for an initiative ID, since
+  // nothing in its context named an initiative's ID.
+  it("renders the INTERNAL INITIATIVE ID MAP and the rule to never ask for an ID", () => {
+    const HEADER = "INTERNAL INITIATIVE ID MAP (use ONLY inside tool calls";
+    expect(build()).not.toContain(HEADER);
+
+    const prompt = build({
+      workspaceContext: {
+        ...baseContext,
+        initiativeReferenceList: ['"Ship onboarding v2" → in_progress → init-abc-1'],
+        initiativeMapOmissions: ["(+3 more initiatives not listed)"],
+      },
+    });
+    expect(prompt).toContain(HEADER);
+    expect(prompt).toContain('"Ship onboarding v2" → in_progress → init-abc-1\n(+3 more initiatives not listed)');
+    expect(prompt).toContain("Never ask the user for an ID");
   });
 
   it("renders KR ID MAP omission markers under the map and the truncation CRITICAL RULE", () => {
@@ -591,5 +624,31 @@ describe("value-feed context (ER10)", () => {
     // The default fixture never sets the three value-feed fields, so disabling
     // them explicitly must reproduce the exact same prompt string.
     expect(off).toBe(build());
+  });
+});
+
+describe("tasks and cycles context", () => {
+  it("renders the TASKS AND CYCLES block only when there are lines", () => {
+    const line = '- ENG-41 "Fix invite" todo, high';
+    expect(build({ workspaceContext: { ...baseContext, taskContext: [line] } })).toContain("<task_context>");
+    expect(build({ workspaceContext: { ...baseContext, taskContext: [line] } })).toContain(line + "\n</task_context>");
+    expect(build()).not.toContain("TASKS AND CYCLES");
+    expect(build({ workspaceContext: { ...baseContext, taskContext: [] } })).not.toContain("TASKS AND CYCLES");
+  });
+
+  it("sends the last cycle sentence only with a last cycle line", () => {
+    const sentence = 'A "last cycle" line is';
+    const cur = '- ENG cycle 3 (2026-03-02 to 2026-03-15), 2 of 5 done';
+    const last = '- ENG last cycle 2 (2026-02-16 to 2026-03-01), 4 done, 3 link to no initiative';
+    expect(build({ workspaceContext: { ...baseContext, taskContext: [cur, last] } })).toContain(sentence);
+    expect(build({ workspaceContext: { ...baseContext, taskContext: [cur] } })).not.toContain(sentence);
+  });
+
+  it("says a team without a last cycle line has no finished cycle, only with a cycle line", () => {
+    const sentence = 'has no finished cycle yet';
+    const cur = '- ENG cycle 1 (2026-11-23 to 2026-12-06): 1 of 1 done, 0 link to no initiative';
+    const task = '- ENG-41 "Fix invite" todo, high';
+    expect(build({ workspaceContext: { ...baseContext, taskContext: [cur] } })).toContain(sentence);
+    expect(build({ workspaceContext: { ...baseContext, taskContext: [task] } })).not.toContain(sentence);
   });
 });

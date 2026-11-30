@@ -30,6 +30,7 @@ const liveEval =
   process.env.RUN_PROVIDER_SMOKE === "1" ||
   process.env.RUN_STRATEGY_EVAL === "1" ||
   process.env.RUN_TOOLSEL_EVAL === "1" ||
+  process.env.RUN_TASK_TOOL_EVAL === "1" ||
   process.env.RUN_MEMORY_EVAL === "1" ||
   process.env.RUN_NIGHTLY_EVAL === "1";
 if (!liveEval && !process.env.MY_ANTHROPIC_KEY && !process.env.ANTHROPIC_API_KEY) {

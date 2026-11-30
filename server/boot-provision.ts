@@ -918,6 +918,52 @@ export async function runBootProvisioning(pool: Pool): Promise<void> {
     console.error("[boot-sql] watch rules tables failed (non-fatal, will retry next boot):", err);
   }
 
+  // Saved roadmaps (2026-11-25), migrations/0014.
+  try {
+    await pool.query(`DO $$ BEGIN
+      CREATE TYPE roadmap_view_type AS ENUM ('timeline', 'kanban', 'now_next_later');
+    EXCEPTION WHEN duplicate_object THEN NULL; END $$;`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS roadmaps (
+      id varchar(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+      workspace_id varchar(36) NOT NULL,
+      name varchar(120) NOT NULL,
+      view_type roadmap_view_type NOT NULL DEFAULT 'timeline',
+      config jsonb NOT NULL DEFAULT '{}'::jsonb,
+      is_built_in boolean NOT NULL DEFAULT false,
+      created_by_user_id varchar(36),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      CONSTRAINT roadmaps_workspace_id_workspaces_id_fk FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+      CONSTRAINT roadmaps_created_by_user_id_users_id_fk FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )`);
+    await pool.query(`CREATE INDEX IF NOT EXISTS roadmaps_workspace_idx ON roadmaps (workspace_id)`);
+    await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS roadmaps_one_built_in ON roadmaps (workspace_id) WHERE is_built_in`);
+    console.log("[boot-sql] roadmaps table ready");
+  } catch (err) {
+    console.error("[boot-sql] roadmaps table failed (non-fatal, will retry next boot):", err);
+  }
+
+  // Roadmap share links (2026-11-27), migrations/0015. Every roadmap read
+  // looks up its share row, so without this table no roadmap loads.
+  try {
+    await pool.query(`CREATE TABLE IF NOT EXISTS roadmap_shares (
+      id varchar(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+      workspace_id varchar(36) NOT NULL,
+      roadmap_id varchar(36) NOT NULL,
+      created_by_user_id varchar(36),
+      token_hash varchar(64) NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      CONSTRAINT roadmap_shares_roadmap_id_unique UNIQUE (roadmap_id),
+      CONSTRAINT roadmap_shares_token_hash_unique UNIQUE (token_hash),
+      CONSTRAINT roadmap_shares_workspace_id_workspaces_id_fk FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE,
+      CONSTRAINT roadmap_shares_roadmap_id_roadmaps_id_fk FOREIGN KEY (roadmap_id) REFERENCES roadmaps(id) ON DELETE CASCADE,
+      CONSTRAINT roadmap_shares_created_by_user_id_users_id_fk FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )`);
+    console.log("[boot-sql] roadmap_shares table ready");
+  } catch (err) {
+    console.error("[boot-sql] roadmap_shares table failed (non-fatal, will retry next boot):", err);
+  }
+
   // The bridge (2026-11-11), migrations/0004 on a self-hosted install. First
   // the Key Results an invitation names its reader the owner of.
   //

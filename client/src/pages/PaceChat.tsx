@@ -338,16 +338,20 @@ function PaceChatInner() {
     });
   };
 
+  // While New conversation is still being created, activeConversationId is the old one (or
+  // none), so a send would land in the wrong conversation. The text stays in the box.
+  const creatingConversation = createConversation.isPending;
+
   const handleSendMessage = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const content = inputValue.trim();
-    if (!content) return;
+    if (!content || creatingConversation) return;
     setInputValue("");
     await sendText(content);
   };
 
   const handleSuggestionClick = (query: string) => {
-    if (isWorkflowStreaming) return;
+    if (isWorkflowStreaming || creatingConversation) return;
     void sendText(query);
   };
 
@@ -687,7 +691,7 @@ function PaceChatInner() {
                 />
                 <button
                   type="submit"
-                  disabled={!inputValue.trim() || isWorkflowStreaming || !paceEnabled}
+                  disabled={!inputValue.trim() || isWorkflowStreaming || !paceEnabled || creatingConversation}
                   aria-label="Send"
                   className="btn btn-ink absolute"
                   style={{ right: 8, bottom: 8, padding: "8px 10px" }}

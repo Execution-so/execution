@@ -49,14 +49,15 @@ const base = (tier: SubscriptionTier) => ({
   features: featuresOf(tier),
 });
 
-// Pace budgets. On the dev sample one answer costs about 8,000 weighted
-// tokens, so Free is about 50 answers a month, Team about 500 and Business
-// about 1,500. Each has an env override for when production numbers say
-// otherwise.
+// Pace budgets. A production chat answer costs about 2,100 weighted tokens on
+// average and 3,100 at the 90th percentile (30 days to 2026-11-30, prompt
+// cache on), so Free's 125,000 is about 50 answers a month (decision 0013).
+// Team and Business were sized at 8,000 an answer on the dev sample, so they
+// buy more than the 500 and 1,500 answers planned. Each has an env override.
 const TIER_CONFIGS: Record<SubscriptionTier, TierConfig> = {
   free: {
     ...base("free"),
-    monthlyTokenBudget: envInt("FREE_TOKEN_BUDGET", 400_000),
+    monthlyTokenBudget: envInt("FREE_TOKEN_BUDGET", 125_000),
     overageCapMultiplier: 0, // no overage allowed
     nightlyBackgroundTokenCap: envInt("FREE_NIGHTLY_BG_CAP", 15_000),
   },

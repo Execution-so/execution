@@ -140,6 +140,7 @@ const useConversationsState: {
   data: Array<{ id: string; title: string | null; updatedAt: string }> | undefined;
 } = { data: undefined };
 const createConversationMutateAsync = vi.fn();
+const createConversationState = { isPending: false };
 vi.mock("@/hooks/use-pace-conversations", () => ({
   usePaceConversations: () => ({
     data: useConversationsState.data,
@@ -147,7 +148,7 @@ vi.mock("@/hooks/use-pace-conversations", () => ({
   }),
   useCreateConversation: () => ({
     mutateAsync: createConversationMutateAsync,
-    isPending: false,
+    isPending: createConversationState.isPending,
   }),
   useDeleteConversation: () => ({ mutateAsync: vi.fn() }),
   useRenameConversation: () => ({ mutate: vi.fn() }),
@@ -192,6 +193,7 @@ beforeEach(() => {
   loadHistoryMock.mockReset();
   resetChatMock.mockReset();
   createConversationMutateAsync.mockReset();
+  createConversationState.isPending = false;
   useConversationsState.data = undefined;
   chatState.messages.length = 0;
   chatState.loading = false;
@@ -255,6 +257,26 @@ describe("PaceChat (full page) — workflow integration", () => {
     expect(appendOptimisticUserMessageMock).toHaveBeenCalledWith(
       "investigate this plan",
     );
+  });
+
+  // A send right after New conversation landed in a second conversation (or the old one),
+  // and the page then showed the empty new one (prod, 2026-11-28).
+  it("sends nothing while a new conversation is still being created, and keeps the typed text", async () => {
+    useConversationsState.data = [{ id: "conv-A", title: "Existing", updatedAt: new Date().toISOString() }];
+    createConversationState.isPending = true;
+
+    renderWithProviders(<PaceChat />);
+    const input = screen.getByTestId("pace-composer") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "too fast" } });
+    act(() => {
+      fireEvent.keyDown(input, { key: "Enter" });
+      fireEvent.click(screen.getByText(/What's at risk\?/));
+    });
+
+    expect(__getStartWorkflowMock()).not.toHaveBeenCalled();
+    expect(createConversationMutateAsync).not.toHaveBeenCalled();
+    expect(input.value).toBe("too fast");
+    expect(screen.getByLabelText("Send")).toBeDisabled();
   });
 
   it("a suggestion chip starts a new conversation when the latest one is stale (over 24h old)", async () => {

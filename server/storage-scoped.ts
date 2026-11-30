@@ -30,7 +30,7 @@ import {
   pulseInsights,
   users,
 } from "@shared/schema";
-import { and, count, desc, eq, inArray, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import type {
   KeyResult,
   Objective,
@@ -60,6 +60,29 @@ export async function getKeyResultInWorkspace(
     .where(and(eq(keyResults.id, id), eq(plans.workspaceId, workspaceId)))
     .limit(1);
   return rows[0]?.kr;
+}
+
+/**
+ * Key Results in the workspace whose title holds every word of `title` (case
+ * aside, words under three letters skipped), shortest title first. Lets Pace
+ * check a Key Result the user names when its list in the prompt is cut.
+ */
+export async function findKeyResultsByTitleInWorkspace(
+  title: string,
+  workspaceId: string,
+  limit = 6,
+): Promise<Array<{ id: string; title: string; planName: string }>> {
+  // The constructor, not a literal: tsconfig sets no target, and tsc refuses the u flag in a literal.
+  const words = title.toLowerCase().match(new RegExp("[\\p{L}\\p{N}]{3,}", "gu")) ?? [];
+  if (words.length === 0) return [];
+  const rows = await db
+    .select({ id: keyResults.id, title: keyResults.title, planName: plans.name })
+    .from(keyResults)
+    .innerJoin(objectives, eq(keyResults.objectiveId, objectives.id))
+    .innerJoin(plans, eq(objectives.planId, plans.id))
+    .where(and(eq(plans.workspaceId, workspaceId), ...words.map((w) => ilike(keyResults.title, `%${w}%`))))
+    .limit(50);
+  return rows.sort((a, b) => a.title.length - b.title.length).slice(0, limit);
 }
 
 export async function getObjectiveInWorkspace(
@@ -476,6 +499,23 @@ export async function deletePlanInWorkspace(id: string, workspaceId: string): Pr
   return rows.length > 0;
 }
 
+/** Thrown by updateInitiativeInWorkspace when `expected` no longer matches the locked row. */
+export class InitiativeChangedError extends Error {
+  constructor() {
+    super("changed");
+  }
+}
+
+export interface InitiativeExpected {
+  keyResultId?: string;
+  teamId?: string;
+  ownerId?: string;
+  status?: string;
+  progressPercentage?: number;
+  startDate?: string;
+  endDate?: string;
+}
+
 export async function updateInitiativeInWorkspace(
   id: string,
   workspaceId: string,
@@ -483,17 +523,69 @@ export async function updateInitiativeInWorkspace(
     externalLastSyncedAt?: Date;
     progressPercentage?: string;
   },
-): Promise<Initiative | undefined> {
-  // Zero-leakage read guard, and gives us the pre-update status for the
-  // event mapping below (storage.ts:1469-1494 does the same read-first).
-  const oldInit = data.status ? await getInitiativeInWorkspace(id, workspaceId) : undefined;
-  if (data.status && !oldInit) return undefined;
+  opts?: { keyResultId?: string; expected?: InitiativeExpected },
+): Promise<(Initiative & { previousKeyResultId?: string }) | undefined> {
+  let oldInit: Initiative | undefined;
+  let init: Initiative | undefined;
+  let previousKeyResultId: string | undefined;
 
-  const [init] = await db
-    .update(initiatives)
-    .set({ ...data, updatedAt: new Date() } as any)
-    .where(and(eq(initiatives.id, id), eq(initiatives.workspaceId, workspaceId)))
-    .returning();
+  if (opts?.keyResultId || opts?.expected) {
+    // R1/E7: lock the row so a second swap waits and `expected` is compared
+    // against the state this write replaces. Everything commits or nothing.
+    const result = await db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select()
+        .from(initiatives)
+        .where(and(eq(initiatives.id, id), eq(initiatives.workspaceId, workspaceId)))
+        .for("update");
+      if (!locked) return undefined;
+      const [link] = await tx
+        .select({ keyResultId: initiativeKrLinks.keyResultId })
+        .from(initiativeKrLinks)
+        .where(eq(initiativeKrLinks.initiativeId, id));
+      const ex = opts.expected;
+      if (ex) {
+        const iso = (d: string | null) => (d ? String(d).slice(0, 10) : null);
+        const differs =
+          (ex.keyResultId !== undefined && ex.keyResultId !== link?.keyResultId) ||
+          (ex.teamId !== undefined && ex.teamId !== locked.teamId) ||
+          (ex.ownerId !== undefined && ex.ownerId !== locked.ownerId) ||
+          (ex.status !== undefined && ex.status !== locked.status) ||
+          (ex.progressPercentage !== undefined &&
+            Number(ex.progressPercentage) !== Number(locked.progressPercentage)) ||
+          (ex.startDate !== undefined && iso(ex.startDate) !== iso(locked.startDate)) ||
+          (ex.endDate !== undefined && iso(ex.endDate) !== iso(locked.endDate));
+        if (differs) throw new InitiativeChangedError();
+      }
+      const [row] = await tx
+        .update(initiatives)
+        .set({ ...data, updatedAt: new Date() } as any)
+        .where(and(eq(initiatives.id, id), eq(initiatives.workspaceId, workspaceId)))
+        .returning();
+      if (opts.keyResultId) {
+        await tx.delete(initiativeKrLinks).where(eq(initiativeKrLinks.initiativeId, id));
+        await tx
+          .insert(initiativeKrLinks)
+          .values({ initiativeId: id, keyResultId: opts.keyResultId });
+      }
+      return { locked, row, previous: link?.keyResultId };
+    });
+    if (!result) return undefined;
+    oldInit = result.locked;
+    init = result.row;
+    previousKeyResultId = result.previous;
+  } else {
+    // Zero-leakage read guard, and gives us the pre-update status for the
+    // event mapping below (storage.ts:1469-1494 does the same read-first).
+    oldInit = data.status ? await getInitiativeInWorkspace(id, workspaceId) : undefined;
+    if (data.status && !oldInit) return undefined;
+
+    [init] = await db
+      .update(initiatives)
+      .set({ ...data, updatedAt: new Date() } as any)
+      .where(and(eq(initiatives.id, id), eq(initiatives.workspaceId, workspaceId)))
+      .returning();
+  }
 
   if (init && data.status && oldInit && data.status !== oldInit.status) {
     const eventType =
@@ -519,7 +611,7 @@ export async function updateInitiativeInWorkspace(
     }
   }
 
-  return init;
+  return init && { ...init, previousKeyResultId };
 }
 
 export async function deleteInitiativeInWorkspace(

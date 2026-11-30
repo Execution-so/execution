@@ -11,7 +11,7 @@ test.describe("Phase 0.5 — surface coachmarks first-visit flow", () => {
     //      await page.getByTestId("surface-coachmark-plans-primary").click();
     //   3. await page.reload();
     //      await expect(page.getByTestId("surface-coachmark-plans-card")).not.toBeVisible();
-    //   4. Repeat for /initiatives, /roadmap, /drift-radar.
+    //   4. Repeat for /initiatives, /roadmap/default, /drift-radar.
     //   4a. Visit /integrations — assert coachmark does NOT fire (out of scope).
     //   5. Open Settings → Replay surface coachmarks.
     //   6. Visit /plans again — card re-fires.

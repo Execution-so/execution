@@ -48,7 +48,7 @@ export function PaceSays({
   const inner = (
     <div
       style={{
-        font: '400 13px/1.5 Inter, system-ui, sans-serif',
+        font: '400 13px/1.5 var(--sans)',
         color: tokens.fg[4],
       }}
     >
@@ -80,7 +80,7 @@ export function PaceSays({
         <span
           data-testid="pace-says-header"
           style={{
-            font: '500 10.5px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+            font: '500 10.5px/1 var(--mono)',
             letterSpacing: "0.1em",
             color: tokens.accent.violetLight,
             textTransform: "uppercase",

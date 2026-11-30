@@ -145,7 +145,7 @@ function RailLabel({ children }: { children: React.ReactNode }) {
   return (
     <div
       style={{
-        font: '600 10.5px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+        font: '600 10.5px/1 var(--mono)',
         letterSpacing: "0.12em",
         color: tokens.fg.muted,
         textTransform: "uppercase",
@@ -385,7 +385,7 @@ export function KeyResultDetails({
                 </h1>
               </SheetTitle>
               <div className="flex flex-wrap items-center gap-3 mt-3">
-                <Pill tone={tone} dot style={{ padding: "3px 9px", font: '600 11px/1 Inter' }}>
+                <Pill tone={tone} dot style={{ padding: "3px 9px", font: '600 11px/1 var(--sans)' }}>
                   {label}
                   {paceGap != null && (
                     <span className="mono">
@@ -398,13 +398,13 @@ export function KeyResultDetails({
                 </Pill>
                 <span
                   style={{
-                    font: '500 13px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+                    font: '500 13px/1 var(--mono)',
                     color: tokens.fg[3],
                   }}
                 >
                   {krValueLabel(effectiveCurrentValue, krDetailCopy.empty.notMeasured)} / {formatKRValue(keyResult.target)} {displayUnit}
                 </span>
-                <span style={{ font: '400 11.5px/1 Inter', color: tokens.fg.muted }}>
+                <span style={{ font: '400 11.5px/1 var(--sans)', color: tokens.fg.muted }}>
                   Owner {keyResult.ownerName ?? "unknown"}
                   {lastUpdate && ` · last check-in ${lastUpdate}`}
                 </span>
@@ -612,7 +612,7 @@ export function KeyResultDetails({
                         className="text-center shrink-0"
                         style={{
                           width: 36,
-                          font: '500 11px/1.3 "JetBrains Mono", ui-monospace, Menlo, monospace',
+                          font: '500 11px/1.3 var(--mono)',
                           color: tokens.fg[4],
                         }}
                       >
@@ -631,7 +631,7 @@ export function KeyResultDetails({
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                          <span style={{ font: '600 12.5px/1 Inter', color: tokens.fg[2] }}>
+                          <span style={{ font: '600 12.5px/1 var(--sans)', color: tokens.fg[2] }}>
                             {isPace ? "Pace" : (checkin.userFullName?.trim() || "Member")}
                           </span>
                           <span
@@ -642,13 +642,13 @@ export function KeyResultDetails({
                               background: tokens.border.strong,
                             }}
                           />
-                          <Pill tone={checkinTone} dot style={{ padding: "2px 7px", font: '500 10px/1 Inter' }}>
+                          <Pill tone={checkinTone} dot style={{ padding: "2px 7px", font: '500 10px/1 var(--sans)' }}>
                             {statusLabel(checkin.status || keyResult.status)}
                           </Pill>
                           <span
                             className="ml-auto"
                             style={{
-                              font: '500 11.5px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+                              font: '500 11.5px/1 var(--mono)',
                               color: tokens.accent.violetLight,
                             }}
                           >
@@ -657,7 +657,7 @@ export function KeyResultDetails({
                           </span>
                         </div>
                         {checkin.comment && (
-                          <p style={{ font: '400 12.5px/1.45 Inter', color: tokens.fg[4], margin: 0 }}>
+                          <p style={{ font: '400 12.5px/1.45 var(--sans)', color: tokens.fg[4], margin: 0 }}>
                             {checkin.comment}
                           </p>
                         )}
@@ -710,12 +710,12 @@ export function KeyResultDetails({
                 <div className="flex items-start gap-3">
                   <Sparkles size={13} className="text-(--ed-accent) shrink-0" />
                   <div className="min-w-0">
-                    <div style={{ font: '600 13px/1.3 Inter', color: tokens.fg[1] }}>
+                    <div style={{ font: '600 13px/1.3 var(--sans)', color: tokens.fg[1] }}>
                       {krDetailCopy.rail.askPaceTitle}
                     </div>
                     <div
                       style={{
-                        font: '400 12px/1.5 Inter',
+                        font: '400 12px/1.5 var(--sans)',
                         color: tokens.fg[4],
                         marginTop: 5,
                       }}
@@ -750,30 +750,30 @@ export function KeyResultDetails({
                 <summary className="eyebrow cursor-pointer">{krDetailCopy.sections.details}</summary>
                 <div className="grid grid-cols-2 gap-3.5 mt-3">
                   <DetailCell label={krDetailCopy.details.status}>
-                    <Pill tone={tone} dot style={{ padding: "3px 8px", font: '500 11px/1 Inter' }}>
+                    <Pill tone={tone} dot style={{ padding: "3px 8px", font: '500 11px/1 var(--sans)' }}>
                       {label}
                     </Pill>
                   </DetailCell>
                   <DetailCell label={krDetailCopy.details.weight}>
-                    <span style={{ font: '600 13px/1 Inter', color: tokens.fg[1] }}>
+                    <span style={{ font: '600 13px/1 var(--sans)', color: tokens.fg[1] }}>
                       {keyResult.weight ?? "1"}x
                     </span>
                   </DetailCell>
                   <DetailCell label={krDetailCopy.details.frequency}>
                     <span
-                      style={{ font: '600 13px/1 Inter', color: tokens.fg[1], textTransform: "capitalize" }}
+                      style={{ font: '600 13px/1 var(--sans)', color: tokens.fg[1], textTransform: "capitalize" }}
                     >
                       {keyResult.measurementFrequency || "Weekly"}
                     </span>
                   </DetailCell>
                   <DetailCell label={krDetailCopy.details.checkins}>
-                    <span style={{ font: '600 13px/1 Inter', color: tokens.fg[1] }}>{checkins.length}</span>
+                    <span style={{ font: '600 13px/1 var(--sans)', color: tokens.fg[1] }}>{checkins.length}</span>
                   </DetailCell>
                 </div>
                 {keyResult.description && (
                   <div className="mt-4">
                     <RailLabel>Description</RailLabel>
-                    <p style={{ font: '400 12.5px/1.55 Inter', color: tokens.fg[4], margin: 0 }}>
+                    <p style={{ font: '400 12.5px/1.55 var(--sans)', color: tokens.fg[4], margin: 0 }}>
                       {keyResult.description}
                     </p>
                   </div>
@@ -790,7 +790,7 @@ export function KeyResultDetails({
                       <div className="mb-3">
                         <div
                           style={{
-                            font: '500 10.5px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+                            font: '500 10.5px/1 var(--mono)',
                             letterSpacing: "0.06em",
                             color: tokens.fg.muted,
                             textTransform: "uppercase",
@@ -801,7 +801,7 @@ export function KeyResultDetails({
                         </div>
                         <div
                           className="flex items-start gap-2"
-                          style={{ font: '500 13px/1.4 Inter', color: tokens.accent.violetLight }}
+                          style={{ font: '500 13px/1.4 var(--sans)', color: tokens.accent.violetLight }}
                         >
                           <ArrowUp size={11} style={{ marginTop: 2, color: tokens.accent.violetLight }} />
                           <span>{objectiveTitle}</span>
@@ -915,7 +915,7 @@ function FooterStat({
     <div>
       <div
         style={{
-          font: '500 10.5px/1 "JetBrains Mono", ui-monospace, Menlo, monospace',
+          font: '500 10.5px/1 var(--mono)',
           letterSpacing: "0.1em",
           color: labelHighlighted ? tokens.accent.violetLight : tokens.fg.muted,
           textTransform: "uppercase",
@@ -925,9 +925,9 @@ function FooterStat({
         {label}
       </div>
       <div className="flex items-baseline gap-2">
-        <span style={{ font: '700 18px/1 Inter', color: tokens.fg[1] }}>{value}</span>
+        <span style={{ font: '700 18px/1 var(--sans)', color: tokens.fg[1] }}>{value}</span>
         {sub && (
-          <span style={{ font: '600 13px/1 Inter', color: subColor ?? tokens.fg.muted }}>{sub}</span>
+          <span style={{ font: '600 13px/1 var(--sans)', color: subColor ?? tokens.fg.muted }}>{sub}</span>
         )}
       </div>
       <div
@@ -959,7 +959,7 @@ function DetailCell({ label, children }: { label: string; children: React.ReactN
     <div>
       <div
         style={{
-          font: '500 10.5px/1 Inter',
+          font: '500 10.5px/1 var(--sans)',
           color: tokens.fg.muted,
           textTransform: "uppercase",
           letterSpacing: "0.08em",

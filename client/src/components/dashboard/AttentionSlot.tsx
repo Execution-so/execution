@@ -147,7 +147,7 @@ export function AttentionSlot({ slotKey }: { slotKey: string }) {
         <Icon size={14} style={{ color: tone.iconColor }} />
         <span
           style={{
-            font: '500 10px/1 "JetBrains Mono", ui-monospace, monospace',
+            font: '500 10px/1 var(--mono)',
             letterSpacing: "0.1em",
             textTransform: "uppercase",
             color: tone.labelColor,
@@ -168,7 +168,7 @@ export function AttentionSlot({ slotKey }: { slotKey: string }) {
         >
           <div
             style={{
-              font: '600 28px/1 Inter, system-ui, sans-serif',
+              font: '600 28px/1 var(--sans)',
               color: tone.countColor,
               fontVariantNumeric: "tabular-nums",
             }}
@@ -186,7 +186,7 @@ export function AttentionSlot({ slotKey }: { slotKey: string }) {
       ) : (
         <div
           style={{
-            font: '600 28px/1 Inter, system-ui, sans-serif',
+            font: '600 28px/1 var(--sans)',
             color: tone.countColor,
             fontVariantNumeric: "tabular-nums",
           }}
@@ -196,7 +196,7 @@ export function AttentionSlot({ slotKey }: { slotKey: string }) {
       )}
       <div
         style={{
-          font: '400 12px/1.4 Inter, system-ui, sans-serif',
+          font: '400 12px/1.4 var(--sans)',
           color: tokens.fg[4],
           flex: 1,
           display: "-webkit-box",
@@ -217,7 +217,7 @@ export function AttentionSlot({ slotKey }: { slotKey: string }) {
         <span
           className="inline-flex items-center gap-1 cursor-pointer"
           style={{
-            font: '500 11px/1 Inter, system-ui, sans-serif',
+            font: '500 11px/1 var(--sans)',
             color: tokens.fg[3],
             transition: "color 120ms",
           }}

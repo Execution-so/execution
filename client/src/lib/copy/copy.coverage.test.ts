@@ -23,7 +23,7 @@ function collectStrings(value: unknown, path: string[] = []): Array<{ path: stri
 
 describe("v2 copy modules", () => {
   it("ships a non-trivial subtitle on every redesigned surface", () => {
-    const surfaces = ["momentum", "drift", "plans", "roadmap", "initiatives"] as const;
+    const surfaces = ["momentum", "drift", "plans", "roadmap", "initiatives", "tasks"] as const;
     for (const s of surfaces) {
       const subtitle = (copy[s] as { subtitle?: string }).subtitle;
       expect(subtitle, `${s}.subtitle`).toBeTruthy();

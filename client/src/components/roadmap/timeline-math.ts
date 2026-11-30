@@ -20,6 +20,10 @@ export const MONTH_SHORT = [
 export const LEFT_WIDTH_DESKTOP = 320;
 export const LEFT_WIDTH_MOBILE = 200;
 
+/** Every row header and initiative row is exactly this tall; arrow ends are computed from it. */
+export const KR_LANE_HEADER_HEIGHT = 60;
+export const INITIATIVE_ROW_HEIGHT = 60;
+
 export const WEEK_COL_WIDTH = 64;
 export const MONTH_COL_WIDTH = 150;
 export const QUARTER_COL_WIDTH = 200;
@@ -50,7 +54,7 @@ export interface PlanMarker {
 
 /** Timeline range covering at minimum currentYear, extending for any initiative or top-level plan dates. */
 export function computeTimelineRange(
-  swimLanes: RoadmapSwimLane[],
+  swimLanes: ReadonlyArray<{ initiatives: ReadonlyArray<{ startDate?: string | null; endDate?: string | null }> }>,
   currentYear: number,
   topLevelPlans: Array<{ timePeriodEnd: string }> = []
 ): TimelineRange {

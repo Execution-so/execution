@@ -32,7 +32,7 @@ export function PullRequestsByKeyResult({ heading = copy.heading }: { heading?: 
   const sync = usePullRequestSync(data?.connected === true);
   const { assign, suggest } = usePullRequestSorting();
   // Pace's proposal: pull request id to Key Result id, and how many it was shown.
-  const [preview, setPreview] = useState<{ places: Record<string, string>; asked: number } | null>(null);
+  const [preview, setPreview] = useState<{ places: Record<string, string>; asked: number; unread: number } | null>(null);
 
   if (list.isError) {
     return (
@@ -86,6 +86,7 @@ export function PullRequestsByKeyResult({ heading = copy.heading }: { heading?: 
         }
         setPreview({
           asked: result.asked,
+          unread: result.unread,
           places: Object.fromEntries(result.suggestions.map((s) => [s.pullRequestId, s.keyResultId])),
         });
       },
@@ -162,7 +163,7 @@ export function PullRequestsByKeyResult({ heading = copy.heading }: { heading?: 
       {proposedRows.length > 0 && preview && (
         <div className="pacecard mt-4" data-testid="pull-requests-preview">
           <div className="eyebrow">{copy.preview.eyebrow}</div>
-          <p className="mt-2">{copy.preview.text(proposedRows.length, preview.asked)}</p>
+          <p className="mt-2">{copy.preview.text(proposedRows.length, preview.asked, preview.unread)}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"

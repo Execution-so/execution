@@ -173,4 +173,28 @@ describe("RoadmapBarContextMenu", () => {
       "true",
     );
   });
+  it("shows Move to row… only when given onMoveToRow, and runs it", async () => {
+    noDeps();
+    const onMoveToRow = vi.fn();
+    const { unmount } = renderWithProviders(
+      <RoadmapBarContextMenu {...baseProps} onMoveToRow={onMoveToRow}>
+        <div data-testid="bar">Bar</div>
+      </RoadmapBarContextMenu>,
+      { queryClient: makeQueryClient() },
+    );
+    fireEvent.contextMenu(screen.getByTestId("bar"));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Move to row…" }));
+    expect(onMoveToRow).toHaveBeenCalledTimes(1);
+    unmount();
+
+    renderWithProviders(
+      <RoadmapBarContextMenu {...baseProps}>
+        <div data-testid="bar">Bar</div>
+      </RoadmapBarContextMenu>,
+      { queryClient: makeQueryClient() },
+    );
+    fireEvent.contextMenu(screen.getByTestId("bar"));
+    await screen.findByRole("menuitem", { name: "Open detail" });
+    expect(screen.queryByRole("menuitem", { name: "Move to row…" })).toBeNull();
+  });
 });

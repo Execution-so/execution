@@ -13,8 +13,8 @@ import { lockedToolNames, paceTools } from "./tools";
 import { FEATURE_MATRIX, type TierFeature } from "@shared/tiers";
 
 describe("paceTools registry", () => {
-  it.runIf(isCloud)("registers 33 tools (R1 load_skill: 1 + Phase 1: 2 + Phase 2: 5 + Phase 3: 5 + Phase 4: 8 + Bucket 2: 2 + R2: 1 + W22 GitHub: 4 + Integration Intelligence Phase 1: 4 + watch rules: 1)", () => {
-    expect(paceTools).toHaveLength(33);
+  it.runIf(isCloud)("registers 35 tools (R1 load_skill: 1 + Phase 1: 2 + Phase 2: 5 + Phase 3: 5 + Phase 4: 8 + Bucket 2: 2 + R2: 1 + W22 GitHub: 4 + Integration Intelligence Phase 1: 4 + watch rules: 1 + tasks: 2)", () => {
+    expect(paceTools).toHaveLength(35);
   });
 
   it("all read tools are parallelSafe (pure reads)", () => {
@@ -24,6 +24,7 @@ describe("paceTools registry", () => {
       "get_kr_details",
       "get_recent_checkins",
       "get_drift_findings",
+      "list_tasks",
       "search_jira_issues",
       "search_linear_issues",
       "search_slack_channels",

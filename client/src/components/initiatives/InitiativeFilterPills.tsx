@@ -72,7 +72,7 @@ export function InitiativeFilterPills({ active, onChange, counts }: InitiativeFi
               border: "none",
               cursor: "pointer",
               color: isActive ? tokens.fg[1] : tokens.fg[4],
-              font: `${isActive ? 600 : 500} 11.5px/1 Inter, system-ui, sans-serif`,
+              font: `${isActive ? 600 : 500} 11.5px/1 var(--sans)`,
               display: "inline-flex",
               alignItems: "center",
               flexShrink: 0,
@@ -98,7 +98,7 @@ export function InitiativeFilterPills({ active, onChange, counts }: InitiativeFi
                 borderRadius: 3,
                 background: isActive ? tokens.status.tonalBg.violet : tokens.bg.subtle,
                 color: isActive ? tokens.status.tonalFg.violet : tokens.fg.muted,
-                font: '500 10px/1 "JetBrains Mono", ui-monospace, monospace',
+                font: '500 10px/1 var(--mono)',
               }}
             >
               {count}

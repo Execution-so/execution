@@ -22,8 +22,9 @@ import type { PaceChatMessage } from "./use-pace-chat";
 
 vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
 
+const invalidateQueries = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries }),
 }));
 
 vi.mock("@/context/AuthContext", () => ({
@@ -83,6 +84,19 @@ describe("loadHistory", () => {
       await result.current.loadHistory("c1");
     });
     expect(result.current.messages.map((m) => m.content)).toEqual(["Stored hello"]);
+  });
+});
+
+// The chat header read "0 messages" and "New conversation" above a reply,
+// because the conversation list was only fetched before the first message (prod, 2026-11-28).
+describe("appendAssistantMessage refreshes the conversation list", () => {
+  it("asks for the workspace's conversation list again after a reply lands", () => {
+    invalidateQueries.mockClear();
+    const { result } = renderHook(() => usePaceChat());
+    act(() => {
+      result.current.appendAssistantMessage("Hello from Pace", { messageId: "m-1" });
+    });
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["pace-conversations", "ws-1"] });
   });
 });
 

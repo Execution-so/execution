@@ -27,4 +27,20 @@ describe("KrDraftRow baselines", () => {
     expect(row).not.toHaveTextContent("→");
     expect(row).not.toHaveTextContent(/\b0\b/);
   });
+
+  // The self-host proof showed an ARR target as "1000000 $".
+  it("groups digits and puts a currency sign in front", () => {
+    render(<KrDraftRow kr={{ ...kr, target: "1000000", unit: "$" }} />);
+    expect(screen.getByTestId("kr-draft-row")).toHaveTextContent("$1,000,000");
+  });
+
+  it("puts the currency sign on the baseline too", () => {
+    render(<KrDraftRow kr={{ ...kr, baseline: "250000", target: "1000000", unit: "USD" }} />);
+    expect(screen.getByTestId("kr-draft-row")).toHaveTextContent("$250,000 → $1,000,000");
+  });
+
+  it("attaches a percent sign", () => {
+    render(<KrDraftRow kr={{ ...kr, baseline: "12", target: "40", unit: "%" }} />);
+    expect(screen.getByTestId("kr-draft-row")).toHaveTextContent("12% → 40%");
+  });
 });

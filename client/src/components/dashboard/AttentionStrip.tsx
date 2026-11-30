@@ -46,7 +46,7 @@ export function AttentionStrip() {
       <div className="flex items-center justify-between mb-3">
         <span
           style={{
-            font: '500 11px/1 "JetBrains Mono", ui-monospace, monospace',
+            font: '500 11px/1 var(--mono)',
             letterSpacing: "0.12em",
             textTransform: "uppercase",
             color: tokens.fg[4],

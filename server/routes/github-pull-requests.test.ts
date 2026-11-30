@@ -33,11 +33,11 @@ vi.mock("../lib/integrations/github-app/client", async (importOriginal) => ({
   isGithubAppConfigured: () => github.appConfigured,
 }));
 
-const ai = vi.hoisted(() => ({ configured: true, create: vi.fn() }));
+const ai = vi.hoisted(() => ({ configured: true, create: vi.fn(), roles: [] as string[] }));
 vi.mock("../lib/ai/provider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/ai/provider")>()),
   isAiConfigured: async () => ai.configured,
-  getModelClient: async () => ({
+  getModelClient: async (role: string) => (ai.roles.push(role), {
     client: { messages: { create: ai.create } },
     modelId: "test-model",
     provider: "anthropic",
@@ -193,6 +193,7 @@ beforeEach(async () => {
   _resetSyncStateForTests();
   github.listRecentPrs.mockReset();
   ai.create.mockReset();
+  ai.roles = [];
   ai.configured = true;
   as(editorId);
 });
@@ -437,10 +438,10 @@ describe("with GitHub connected", () => {
       ai.create.mockImplementation(async (params: { messages: Array<{ content: string }> }) => {
         const prompt = params.messages[0].content;
         return answer([
-          { pr: position(prompt, "P", "Speed up checkout"), kr: position(prompt, "K", "Checkout conversion"), confidence: 0.92 },
-          { pr: position(prompt, "P", "Bump dependencies"), kr: position(prompt, "K", "Checkout conversion"), confidence: 0.3 },
-          { pr: 99, kr: 1, confidence: 0.99 },
-          { pr: 1, kr: 99, confidence: 0.99 },
+          { pr: position(prompt, "P", "Speed up checkout"), kr: position(prompt, "K", "Checkout conversion"), evidence: "checkout", confidence: 0.92 },
+          { pr: position(prompt, "P", "Bump dependencies"), kr: position(prompt, "K", "Checkout conversion"), evidence: "dependencies", confidence: 0.3 },
+          { pr: 99, kr: 1, evidence: "checkout", confidence: 0.99 },
+          { pr: 1, kr: 99, evidence: "checkout", confidence: 0.99 },
         ]);
       });
 
@@ -448,6 +449,7 @@ describe("with GitHub connected", () => {
       expect(res.status).toBe(200);
       expect(res.body.data).toEqual({
         asked: 2,
+        unread: 0,
         suggestions: [{ pullRequestId: checkout, keyResultId: fx.a.krId, confidence: 0.92 }],
       });
 
@@ -464,10 +466,32 @@ describe("with GitHub connected", () => {
       expect(await Promise.all([checkout, vague, placed, setAside, stale].map(row))).toEqual(before);
     });
 
+    it("reads the newest 100 and says how many more wait for the next ask", async () => {
+      await Promise.all(Array.from({ length: 102 }, () => pr()));
+      ai.create.mockResolvedValue(answer([]));
+      const res = await request(app).post(`${base()}/suggest`);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({ asked: 100, unread: 2, suggestions: [] });
+    });
+
+    it("asks the engine model, and the interface model once 80% of the budget is used", async () => {
+      await pr();
+      ai.create.mockResolvedValue(answer([]));
+      await request(app).post(`${base()}/suggest`);
+      const [{ budget }] = await db.select({ budget: workspaces.monthlyTokenBudget }).from(workspaces).where(eq(workspaces.id, ws));
+      await db.update(workspaces).set({ monthlyTokenBudget: 1000, monthlyTokensUsed: 850 }).where(eq(workspaces.id, ws));
+      try {
+        await request(app).post(`${base()}/suggest`);
+      } finally {
+        await db.update(workspaces).set({ monthlyTokenBudget: budget, monthlyTokensUsed: 0 }).where(eq(workspaces.id, ws));
+      }
+      expect(ai.roles).toEqual(["engine", "interface"]);
+    });
+
     it("asks nothing when every pull request is already sorted", async () => {
       await pr({ keyResultId: fx.a.krId, sorted: true });
       const res = await request(app).post(`${base()}/suggest`);
-      expect(res.body.data).toEqual({ asked: 0, suggestions: [] });
+      expect(res.body.data).toEqual({ asked: 0, unread: 0, suggestions: [] });
       expect(ai.create).not.toHaveBeenCalled();
     });
 
@@ -502,10 +526,10 @@ describe("with GitHub connected", () => {
 
     it("trusts nothing in an answer that was cut off", async () => {
       await pr({ title: "Speed up checkout" });
-      ai.create.mockResolvedValue(answer([{ pr: 1, kr: 1, confidence: 0.9 }], "max_tokens"));
+      ai.create.mockResolvedValue(answer([{ pr: 1, kr: 1, evidence: "pull request", confidence: 0.9 }], "max_tokens"));
       const res = await request(app).post(`${base()}/suggest`);
       expect(res.status).toBe(200);
-      expect(res.body.data).toEqual({ asked: 1, suggestions: [] });
+      expect(res.body.data).toEqual({ asked: 1, unread: 0, suggestions: [] });
     });
 
     it("a viewer gets 403 and no model is called", async () => {

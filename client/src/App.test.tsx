@@ -58,7 +58,7 @@ describe("the app shell", () => {
     const go = renderAt("/plans");
     expect(await screen.findByText("plans page")).toBeInTheDocument();
 
-    go("/roadmap");
+    go("/roadmap/default");
     expect(await screen.findByText("roadmap page")).toBeInTheDocument();
     expect(screen.queryByText("plans page")).toBeNull();
     expect(screen.getAllByTestId("shell")).toHaveLength(1);

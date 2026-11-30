@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 import { useAuth } from "@/context/AuthContext";
+import { useOnboardingConfig } from "@/hooks/use-onboarding-config";
 import { getAuthHeaders } from "@/lib/queryClient";
 import { BrandMark } from "@/components/public/BrandMark";
 import { GithubAppSetup } from "@/components/github/GithubAppSetup";
@@ -93,6 +94,9 @@ export function toKeyResults(rows: Row[]): QuickStartKeyResult[] {
 
 export default function QuickStart() {
   const { user, isLoading, currentWorkspace, refreshUser } = useAuth();
+  const { data: config } = useOnboardingConfig(currentWorkspace?.id);
+  // A self-hosted server opens here, not on the interview (the one that offers sample data).
+  const selfHosted = Boolean(config?.sampleDataAvailable);
   const [, setLocation] = useLocation();
   const list = usePullRequests();
   // Asked only where the server has no GitHub App: may this person create one.
@@ -203,8 +207,8 @@ export default function QuickStart() {
                 {copy.finish}
               </Link>
             ) : (
-              <Link href="/onboarding" className="btn btn-line">
-                {copy.back}
+              <Link href="/onboarding?interview=1" className="btn btn-line">
+                {!selfHosted ? copy.back : config?.aiConfigured === false ? copy.sampleData : copy.interview}
               </Link>
             )}
           </div>

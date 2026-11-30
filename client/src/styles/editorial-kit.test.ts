@@ -56,6 +56,9 @@ describe("editorial.css app defaults and scoping (T4, E13.2, G7, G8)", () => {
     // holds the line open.
     expect(css).toMatch(new RegExp(`${S} \\.rulehead\\{[^}]*flex-wrap:wrap`));
   });
+  it("styles a .rulehead h3 like its h2, for side panel sections under the panel's h2", () => {
+    expect(css).toMatch(new RegExp(`${S} \\.rulehead :is\\(h2,h3\\)\\{font:500 12px/1 var\\(--mono\\)`));
+  });
   it("keeps content links accented inside main with a visited colour", () => {
     expect(css).toMatch(new RegExp(`${S} main \\.content a\\{color:var\\(--ed-accent\\)`));
     expect(css).toMatch(new RegExp(`${S} main \\.content a:visited\\{color:var\\(--link-visited\\)`));

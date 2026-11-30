@@ -96,6 +96,7 @@ import {
   auditLogs,
 } from "@shared/schema";
 import { eq, and, gt, gte, asc, desc, sql } from "drizzle-orm";
+import { isTimeZone } from "../lib/tasks/cycles";
 
 const APP_URL = process.env.APP_URL || "http://localhost:3000";
 
@@ -113,13 +114,13 @@ const router = Router();
 
 const createWorkspaceSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
-  timezone: z.string().optional(),
+  timezone: z.string().refine(isTimeZone, "Unknown time zone").optional(),
 });
 
 const updateWorkspaceSchema = z.object({
   name: z.string().min(2).optional(),
   avatarUrl: z.string().url().optional().nullable(),
-  timezone: z.string().optional(),
+  timezone: z.string().refine(isTimeZone, "Unknown time zone").optional(),
   dateFormat: z.string().optional(),
   defaultPlanningCycle: z.enum(["quarterly", "biannual", "annual", "custom"]).optional(),
   defaultCheckinCadence: z.enum(["weekly", "biweekly", "monthly"]).optional(),
@@ -1896,7 +1897,8 @@ router.post(
 /**
  * GET /api/workspaces/:workspaceId/me/teams
  * Returns the current user's actual team memberships in this workspace.
- * Editors use this to scope the assignable-teams dropdown to their own teams only.
+ * Editors use this to scope the assignable-teams dropdown to their own teams only;
+ * /tasks reads the team role and primary flag for its default team and the cycles invitation.
  */
 router.get(
   "/:workspaceId/me/teams",
@@ -1910,6 +1912,8 @@ router.get(
         name: row.team.name,
         color: row.team.color,
         isDefault: row.team.isDefault,
+        role: row.teamRole.role,
+        isPrimaryTeam: row.teamRole.isPrimaryTeam,
       }));
       res.json({ success: true, data: { teams } });
     } catch (error) {

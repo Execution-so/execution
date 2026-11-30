@@ -4,6 +4,11 @@ import { resolve } from "node:path";
 import { isPrivatePage } from "./private-pages";
 
 describe("isPrivatePage", () => {
+  it("/shared-roadmap is private", () => {
+    expect(isPrivatePage("/shared-roadmap")).toBe(true);
+    expect(isPrivatePage("/shared-roadmap/")).toBe(true);
+  });
+
   it("names the shared report and anything under it", () => {
     expect(isPrivatePage("/shared-report")).toBe(true);
     expect(isPrivatePage("/shared-report/")).toBe(true);

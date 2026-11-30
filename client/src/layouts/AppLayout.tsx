@@ -3,6 +3,7 @@ import {
   Settings,
   LogOut,
   Rocket,
+  ListChecks,
   Loader2,
   Shield,
   Lock,
@@ -69,6 +70,7 @@ const FREE_NAV_GROUPS: { id: EditionNavItem["group"]; label: string; items: NavI
     { label: "Plans", icon: ListTree, href: "/plans" },
     { label: "Roadmap", icon: Kanban, href: "/roadmap" },
     { label: "Initiatives", icon: Rocket, href: "/initiatives" },
+    { label: "Tasks", icon: ListChecks, href: "/tasks" },
     // Once "Commit Mappings". The page now leads with pull requests by Key
     // Result, so the label says so. The address stays, for saved links.
     { label: "Pull Requests", icon: Milestone, href: "/commit-mappings" },

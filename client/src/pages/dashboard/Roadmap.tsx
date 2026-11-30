@@ -1,10 +1,42 @@
-import { ChevronRight, ListFilter, X, ListTree } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ChevronRight, ListFilter, ListTree } from "lucide-react";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useRoute, useSearch } from "wouter";
 import { useAuth } from "@/context/AuthContext";
 import { TopbarSlot } from "@/components/shell/TopbarSlot";
-import { useRoadmapData, useRoadmapInitiativeDateUpdate, type RoadmapData, type RoadmapSwimLane } from "@/hooks/use-api";
+import {
+  useRoadmapData,
+  usePlans,
+  useRoadmapInitiativeMove,
+  useTeams,
+  useWorkspaceMembers,
+  type Initiative,
+  type RoadmapMovePayload,
+  type RoadmapData,
+  type RoadmapSwimLane,
+} from "@/hooks/use-api";
+import { useRoadmap, useRenameRoadmap } from "@/hooks/use-roadmaps";
+import { parseRoadmapConfig, type RemovedFilterIds } from "@shared/roadmaps";
+import { initiativeStatusEnum } from "@shared/schema";
+import { buildRoadmapRows, withoutRemovedId, type RoadmapRow, type RoadmapRowsContext } from "@/components/roadmap/roadmap-rows";
+import { useRoadmapAutosave } from "@/components/roadmap/use-roadmap-autosave";
+import { useCollapsedRows } from "@/components/roadmap/use-collapsed-rows";
+import { RoadmapScopeLine } from "@/components/roadmap/RoadmapScopeLine";
+import { RoadmapConfigurePanel, RoadmapSaveError } from "@/components/roadmap/RoadmapConfigurePanel";
+import { RoadmapInitiativePanel } from "@/components/roadmap/RoadmapInitiativePanel";
+import { useRoadmapPanel } from "@/components/roadmap/use-roadmap-panel";
+import { canMoveRows, createPrefill, rowMovePayload, sendUndo, undoPayload, type MoveBefore } from "@/components/roadmap/row-actions";
+import { RoadmapRowMoveDialog, type RowMoveChange } from "@/components/roadmap/RoadmapRowMoveDialog";
+import { isInitiativeSyncLocked } from "@/lib/sync-locked";
+import type { InitiativeStatus } from "@/components/roadmap/board-columns";
+import { useInitiativeSaveQueue } from "@/hooks/use-initiative-save-queue";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useDriftFindings } from "@/hooks/use-drift-radar";
 import { useDragTimeline, pixelToDate, type DragState } from "@/hooks/use-drag-timeline";
 import { toast } from "sonner";
@@ -20,27 +52,25 @@ import { RoadmapDependencyLayer } from "@/components/roadmap/RoadmapDependencyLa
 import type { InitiativePosition, InitiativeDates } from "@/components/roadmap/RoadmapDependencyLayer";
 import { InitiativePickerDialog, canLinkDependency } from "@/components/roadmap/InitiativePickerDialog";
 import { EditInitiativeModal } from "@/components/initiatives/EditInitiativeModal";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { tokens } from "@/lib/design-tokens";
+import { TEAM_COLORS, tokens } from "@/lib/design-tokens";
 import { roadmapCopy } from "@/lib/copy/roadmap";
 import { EmptyState } from "@/components/ui/empty-state";
+import { RoadmapSharePanel } from "@/components/roadmap/RoadmapSharePanel";
 import { RoadmapHeader, type RoadmapView } from "@/components/roadmap/RoadmapHeader";
 import { RoadmapTipStrip } from "@/components/roadmap/RoadmapTipStrip";
 import { RoadmapLoading } from "@/components/roadmap/RoadmapLoading";
-import { partitionLanesByActivity } from "@/components/roadmap/lane-activity";
+import { RoadmapBoard, RoadmapBoardLoading, type BoardInitiative } from "@/components/roadmap/RoadmapBoard";
+import { boardCardCount, boardShows, isOverdue, nnlColumnOf, todayLocal } from "@/components/roadmap/board-columns";
+import { isLaneInactive } from "@/components/roadmap/lane-activity";
 import { RoadmapPlanMarkers } from "@/components/roadmap/RoadmapPlanMarkers";
 import { RoadmapKRLane } from "@/components/roadmap/RoadmapKRLane";
 import { RoadmapUndatedSection, UNDATED_DEFAULT_DURATION_DAYS } from "@/components/roadmap/RoadmapUndatedSection";
+import { barPaletteFor } from "@/components/roadmap/bar-styling";
 import {
-  STATUS_LABELS,
-  barPaletteFor,
-} from "@/components/roadmap/bar-styling";
-import {
+  KR_LANE_HEADER_HEIGHT,
+  INITIATIVE_ROW_HEIGHT,
   LEFT_WIDTH_DESKTOP,
   LEFT_WIDTH_MOBILE,
   WEEK_COL_WIDTH,
@@ -75,7 +105,7 @@ function quarterOf(d: Date): number {
  * back to today's quarter when nothing is dated yet (still a valid,
  * data-backed sentence per G12 - never crashes on an empty board).
  */
-function formatRoadmapRange(swimLanes: RoadmapSwimLane[]): string {
+function formatRoadmapRange(swimLanes: ReadonlyArray<Pick<RoadmapSwimLane, "initiatives">>): string {
   let min: Date | null = null;
   let max: Date | null = null;
   for (const lane of swimLanes) {
@@ -104,81 +134,213 @@ function formatRoadmapRange(swimLanes: RoadmapSwimLane[]): string {
 /** Arrow keys rest this long before the change is saved: holding a key sends one request. */
 const KEY_SAVE_DELAY_MS = 500;
 
+const DEFAULT_CONFIG = parseRoadmapConfig({});
+const NO_REMOVED: RemovedFilterIds = { teamIds: [], ownerIds: [], planIds: [] };
+const NO_LANES: RoadmapSwimLane[] = [];
+const NO_INITIATIVES: Initiative[] = [];
+const NO_PLANS: RoadmapData["topLevelPlans"] = [];
+const ALL_STATUSES = [...initiativeStatusEnum.enumValues];
+type Dated = BoardInitiative & { startDate: string; endDate: string };
+const isDated = (i: BoardInitiative): i is Dated => Boolean(i.startDate && i.endDate);
+
+/** A row move waiting in the confirm; no payload yet while "Move to row…" lists the rows. */
+type RowMove = {
+  id: string;
+  title: string;
+  from: RoadmapRow;
+  before: MoveBefore;
+  payload?: RoadmapMovePayload;
+  /** An owner move's new owner name, for the optimistic row only (M1). */
+  ownerName?: string | null;
+  changes: RowMoveChange[];
+};
+const ROW_FIELD = {
+  key_result: roadmapCopy.rowMove.fields.keyResult,
+  team: roadmapCopy.rowMove.fields.team,
+  owner: roadmapCopy.rowMove.fields.owner,
+  status: roadmapCopy.rowMove.fields.status,
+} as Record<string, string>;
+const dateRange = (start: string, end: string) => `${formatMarkerDate(start)} - ${formatMarkerDate(end)}`;
+
 // --- Component ----------------------------------------------------------
 
+/** Keyed by the route id: local state and a pending autosave never carry to the next roadmap. */
 export default function Roadmap() {
-  const [viewMode, setViewMode] = useState<RoadmapView>("month");
-  const { currentWorkspace, activeTeamId } = useAuth();
-  const [, setLocation] = useLocation();
+  const [, params] = useRoute("/roadmap/:id");
+  return <RoadmapPage key={params?.id ?? "default"} />;
+}
 
-  const { data: roadmapData, isLoading } = useRoadmapData(
-    currentWorkspace?.id ?? null,
-    activeTeamId,
-  );
-  const { data: driftFindings } = useDriftFindings();
+function RoadmapPage() {
+  const { currentWorkspace, activeTeamId, workspaceTeams } = useAuth();
+  const [, setLocation] = useLocation();
+  const [, params] = useRoute("/roadmap/:id");
+  const routeId = params?.id ?? "default";
+  const wantsRename = new URLSearchParams(useSearch()).get("rename") === "1";
+  const wsId = currentWorkspace?.id ?? "";
+  // Same rule as the PATCH routes' requireEditor.
+  const canEdit = currentWorkspace?.role !== "viewer";
+
+  // --- The saved roadmap and its config (one save path, R8) ----------------
+  const roadmapQ = useRoadmap(routeId);
+  const saved = roadmapQ.data;
+  const { config, setConfig, status, retry } = useRoadmapAutosave(saved?.id ?? "", saved?.config ?? DEFAULT_CONFIG);
+  const removed = saved?.removed ?? NO_REMOVED;
+  // Kanban or Now, Next, Later draws the board in place of the timeline; null while loading or on a timeline.
+  const boardView = saved && saved.viewType !== "timeline" ? saved.viewType : null;
+  const rename = useRenameRoadmap();
+  // ?rename=1 is a one-shot request: once the name has opened, drop it so Copy link and reload never carry it.
+  // The panel hook writes the URL, so ?initiative= and ?rename=1 clear separately.
+  const panelApi = useRoadmapPanel({ dropRename: wantsRename && !!saved });
+  const { panel } = panelApi;
+  const openId = panel?.kind === "view" ? panel.initiativeId : null;
+  // Owned by the page so a switch or a close never drops a queued PATCH (E1).
+  const saveQueue = useInitiativeSaveQueue(wsId);
+
+  // Zoom and the inactive toggle start from the config; the page changes them for this visit only.
+  const [viewOverride, setViewMode] = useState<RoadmapView | null>(null);
+  const viewMode = viewOverride ?? config.zoom;
+  const [inactiveOverride, setShowInactive] = useState<boolean | null>(null);
+  const showInactive = inactiveOverride ?? config.showInactiveLanes;
+
+  const roadmapDataQ = useRoadmapData(currentWorkspace?.id ?? null, activeTeamId);
+  const roadmapData = roadmapDataQ.data;
+  const driftQ = useDriftFindings();
+  const driftFindings = driftQ.data;
+  const configOpen = panel?.kind === "configure";
+  const configureRef = useRef<HTMLButtonElement>(null);
+  // Team rows need team names (R4); team colours and owner qualifiers fill in when they arrive.
+  // The Configure panel lists them all as filter options.
+  const teamsQ = useTeams(config.groupBy === "team" || config.colorBy === "team" || configOpen ? wsId : null);
+  const membersQ = useWorkspaceMembers(config.groupBy === "owner" || configOpen ? wsId : null);
+  const plansQ = usePlans(configOpen ? wsId : null);
+  const teamsFailed = config.groupBy === "team" && teamsQ.isError;
+
+  const missing = roadmapQ.error?.status === 404;
+  const loadFailed = roadmapDataQ.isError || teamsFailed || (roadmapQ.isError && !missing);
+  const isLoading = roadmapQ.isPending || roadmapDataQ.isLoading || (config.groupBy === "team" && teamsQ.isPending);
+  const ready = !isLoading && !loadFailed;
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const [collapsedLanes, setCollapsedLanes] = useState<Set<string>>(new Set());
-  const [showInactive, setShowInactive] = useState(false);
+  const [collapsedRows, toggleLane] = useCollapsedRows(saved?.id ?? routeId, config.groupBy);
 
-  // Status filter - empty set means "show all"
-  const [statusFilter, setStatusFilter] = useState<Set<string>>(new Set());
-
-  const toggleStatus = (status: string) => {
-    setStatusFilter(prev => {
-      const next = new Set(prev);
-      if (next.has(status)) next.delete(status);
-      else next.add(status);
-      return next;
-    });
-  };
-
-  const rawSwimLanes = roadmapData?.swimLanes ?? [];
-  const rawUndated = roadmapData?.undatedInitiatives ?? [];
-  const topLevelPlans: RoadmapData["topLevelPlans"] = roadmapData?.topLevelPlans ?? [];
+  const rawSwimLanes = roadmapData?.swimLanes ?? NO_LANES;
+  const rawUndated = roadmapData?.undatedInitiatives ?? NO_INITIATIVES;
+  const topLevelPlans = roadmapData?.topLevelPlans ?? NO_PLANS;
 
   const currentYear = new Date().getFullYear();
 
-  // Apply status filter to swim lanes and undated initiatives.
-  const filteredLanes = useMemo(() => {
-    if (statusFilter.size === 0) return rawSwimLanes;
-    return rawSwimLanes
-      .map(lane => ({
-        ...lane,
-        initiatives: lane.initiatives.filter(i => statusFilter.has(i.status)),
-      }))
-      .filter(lane => lane.initiatives.length > 0);
-  }, [rawSwimLanes, statusFilter]);
+  const teams = teamsQ.data?.teams;
+  const members = membersQ.data?.members;
+  const ctx = useMemo<RoadmapRowsContext>(
+    () => ({ teams: teams ?? [], memberEmails: new Map((members ?? []).map((m) => [m.userId, m.email])) }),
+    [teams, members],
+  );
 
+  // Rows after the saved filters and grouping (D13), all in buildRoadmapRows.
+  const { rows: allRows, visibleCount } = useMemo(
+    () => buildRoadmapRows(rawSwimLanes, config, ctx, removed),
+    [rawSwimLanes, config, ctx, removed],
+  );
+
+  // The undated tray goes through the same filters: each initiative rides in a
+  // copy of its Key Result's lane. One with no lane here has no plan, so a plan
+  // filter drops it (filters fail closed).
   const undatedInitiatives = useMemo(() => {
-    if (statusFilter.size === 0) return rawUndated;
-    return rawUndated.filter(i => statusFilter.has(i.status));
-  }, [rawUndated, statusFilter]);
+    const laneOf = new Map(rawSwimLanes.map((l) => [l.keyResult.id, l]));
+    const lanes = rawUndated.map((init) => ({
+      ...(laneOf.get(init.keyResultIds?.[0] ?? "") ?? ({ planId: "" } as RoadmapSwimLane)),
+      initiatives: [init],
+    }));
+    return buildRoadmapRows(lanes, { ...config, groupBy: "none" }, ctx, removed).rows.flatMap((r) => r.initiatives);
+  }, [rawSwimLanes, rawUndated, config, ctx, removed]);
 
-  // Auto-collapse inactive swim lanes (B2 §4): no initiative activity in 30 days.
-  const { active: activeLanes, inactive: inactiveLanes } = useMemo(
-    () => partitionLanesByActivity(filteredLanes),
-    [filteredLanes],
+  // Inactive (no activity in 30 days) is judged on the initiatives left after filters.
+  const inactiveRows = useMemo(() => new Set(allRows.filter((r) => isLaneInactive(r))), [allRows]);
+  const rows = useMemo(
+    () => (showInactive ? allRows : allRows.filter((r) => !inactiveRows.has(r))),
+    [allRows, inactiveRows, showInactive],
   );
 
-  const swimLanes = useMemo(
-    () => (showInactive ? [...activeLanes, ...inactiveLanes] : activeLanes),
-    [activeLanes, inactiveLanes, showInactive],
-  );
-
-  const hasLanes = swimLanes.length > 0;
+  const hasLanes = rows.length > 0;
   const hasData = hasLanes || undatedInitiatives.length > 0;
   const hasRawData = rawSwimLanes.length > 0 || rawUndated.length > 0;
+  const filtersActive = Object.values(config.filters).some((v) => v !== undefined);
+
+  const switcherTeam = activeTeamId ? workspaceTeams.find((t) => t.id === activeTeamId) : undefined;
+  const switcherTeamName = switcherTeam && !switcherTeam.isDefault ? switcherTeam.name : null;
 
   // Headline sentence (G12): "<N> initiatives across <range>." N counts every
-  // dated initiative actually plotted on the board (post status-filter, post
-  // inactive-lane toggle) - the same set `swimLanes` renders below.
+  // initiative in the rows on the board (after filters and the inactive toggle).
   const initiativeCount = useMemo(
-    () => swimLanes.reduce((sum, lane) => sum + lane.initiatives.length, 0),
-    [swimLanes],
+    () => rows.reduce((sum, row) => sum + row.initiatives.length, 0),
+    [rows],
   );
-  const rangeText = useMemo(() => formatRoadmapRange(swimLanes), [swimLanes]);
+  const rangeText = useMemo(() => formatRoadmapRange(rows), [rows]);
   const headline = `${initiativeCount} initiatives across ${rangeText}.`;
+
+  // An initiative's Key Result comes from its lane: roadmap-data sends no keyResultIds (C1).
+  const { keyResultTitles, keyResultIdOf } = useMemo(() => {
+    const titles = new Map<string, string>();
+    const ids = new Map<string, string>();
+    for (const lane of rawSwimLanes) {
+      for (const init of lane.initiatives) {
+        titles.set(init.id, lane.keyResult.title);
+        ids.set(init.id, lane.keyResult.id);
+      }
+    }
+    return { keyResultTitles: titles, keyResultIdOf: ids };
+  }, [rawSwimLanes]);
+
+  // --- Board views: one flat list, no rows, no inactive rule (eng review R1, R2) ---
+  const today = todayLocal();
+  const boardInitiatives = useMemo<BoardInitiative[]>(
+    () =>
+      boardView
+        ? buildRoadmapRows(rawSwimLanes, { ...config, groupBy: "none" }, ctx, removed)
+            .rows.flatMap((r) => r.initiatives)
+            .map((i) => ({ ...i, keyResultId: keyResultIdOf.get(i.id) ?? "", keyResultTitle: keyResultTitles.get(i.id) ?? null }))
+        : [],
+    [boardView, rawSwimLanes, config, ctx, removed, keyResultTitles, keyResultIdOf],
+  );
+  const board = useMemo(() => {
+    if (!boardView) return null;
+    // The cards the board can place: Now, Next, Later goes by start date.
+    const cards = boardView === "kanban" ? boardInitiatives : boardInitiatives.filter(isDated);
+    const shown = boardCardCount(
+      boardView,
+      cards.map((i) => ({ status: i.status, startDate: i.startDate ?? "" })),
+      config.filters.statuses,
+      today,
+    );
+    let headline: string;
+    if (boardView === "kanban") {
+      headline = roadmapCopy.board.headlineKanban(shown, cards.filter((i) => i.status === "blocked").length);
+    } else {
+      const dated = cards as Dated[];
+      const count = (col: string) => dated.filter((i) => nnlColumnOf(i, today) === col).length;
+      headline = roadmapCopy.board.headlineNnl(count("now"), count("next"), count("later"), dated.filter((i) => isOverdue(i, today)).length);
+    }
+    return { viewType: boardView, cards, shown, hidden: cards.length - shown, headline };
+  }, [boardView, boardInitiatives, config.filters.statuses, today]);
+  const showFinished = canEdit
+    ? () => setConfig({ ...config, filters: { ...config.filters, statuses: ALL_STATUSES } })
+    : undefined;
+  const teamColors = useMemo(
+    // A team with no colour of its own takes one from the picker's palette by its place in the list.
+    () =>
+      config.colorBy === "team"
+        ? new Map(ctx.teams.map((t, i) => [t.id, t.color ?? TEAM_COLORS[i % TEAM_COLORS.length]]))
+        : null,
+    [config.colorBy, ctx.teams],
+  );
+  const teamsInView = useMemo(() => {
+    // A board's legend names only the teams of the cards it shows, not of the finished ones it hides.
+    const inView = board
+      ? board.cards.filter((c) => boardShows(board.viewType, { status: c.status, startDate: c.startDate ?? "" }, config.filters.statuses, today))
+      : rows.flatMap((r) => r.initiatives);
+    const ids = new Set(inView.map((i) => i.teamId));
+    return ctx.teams.filter((t) => ids.has(t.id)).map((t) => ({ ...t, color: teamColors?.get(t.id) ?? t.color }));
+  }, [board, rows, ctx.teams, teamColors, config.filters.statuses, today]);
 
   // Build a fast lookup: initiativeIds with at least one HIGH-severity drift finding.
   const driftedInitiativeIds = useMemo(() => {
@@ -190,8 +352,8 @@ export default function Roadmap() {
   }, [driftFindings]);
 
   const range = useMemo(
-    () => computeTimelineRange(swimLanes, currentYear, topLevelPlans),
-    [swimLanes, currentYear, topLevelPlans],
+    () => computeTimelineRange(rows, currentYear, topLevelPlans),
+    [rows, currentYear, topLevelPlans],
   );
   const columns = useMemo(() => generateColumns(range, viewMode), [range, viewMode]);
   const columnWidth =
@@ -228,21 +390,7 @@ export default function Roadmap() {
     return markers.sort((a, b) => a.leftPx - b.leftPx);
   }, [topLevelPlans, columns, columnWidth]);
 
-  // useCallback so RoadmapKRLane's React.memo can hold across re-renders that
-  // don't change collapsedLanes. setCollapsedLanes is referentially stable so
-  // an empty dep array is correct.
-  const toggleLane = useCallback((krId: string) => {
-    setCollapsedLanes(prev => {
-      const next = new Set(prev);
-      if (next.has(krId)) next.delete(krId);
-      else next.add(krId);
-      return next;
-    });
-  }, []);
-
   // --- Dependency layer state -----------------------------------------------
-
-  const wsId = currentWorkspace?.id ?? "";
 
   /** Hover/focus state for dependency arrow visibility. */
   const [hoveredInitiativeId, setHoveredInitiativeId] = useState<string | null>(null);
@@ -260,64 +408,39 @@ export default function Roadmap() {
   const deleteDep = useDeleteInitiativeDependency(wsId);
 
   /**
-   * Map from initiativeId → pixel position in the timeline area.
-   * Rebuilt whenever swim lanes, columns, or column width change.
-   * Row ordering: KR header (KR_LANE_HEADER_HEIGHT px) + N initiative rows
-   * (INITIATIVE_ROW_HEIGHT px each). All values are approximate from layout
-   * constants - precise enough for arrow termination purposes.
+   * Map from initiativeId to pixel position in the timeline area, walking the
+   * rows (R2): each row header (KR_LANE_HEADER_HEIGHT) then one row per dated
+   * initiative (INITIATIVE_ROW_HEIGHT). initiativeRowMap (initiative id to
+   * row key) holds every dated initiative, so the layer can hide arrows into
+   * a collapsed row and the drag lookup finds the dragged bar's row.
    */
-  const KR_LANE_HEADER_HEIGHT = 60;
-  const INITIATIVE_ROW_HEIGHT = 60;
-
-  const { initiativePositions, initiativeDates, initiativeKrMap } = useMemo(() => {
+  const { initiativePositions, initiativeDates, initiativeRowMap } = useMemo(() => {
     const posMap = new Map<string, InitiativePosition>();
     const datesMap = new Map<string, InitiativeDates>();
-    const krMap = new Map<string, string>();
+    const rowMap = new Map<string, string>();
 
     let offsetY = 0;
-    for (const lane of swimLanes) {
-      // Accumulate KR header.
+    for (const row of rows) {
       offsetY += KR_LANE_HEADER_HEIGHT;
-
-      // Skip initiatives in collapsed lanes.
-      const isCollapsed = collapsedLanes.has(lane.keyResult.id);
-      if (!isCollapsed) {
-        const datedInits = lane.initiatives.filter(
-          (i) => Boolean(i.startDate && i.endDate),
-        );
-        for (const init of datedInits) {
-          const pos = (() => {
-            if (!init.startDate || !init.endDate) return null;
-            try {
-              return computeBarPosition(init.startDate, init.endDate, columns, columnWidth);
-            } catch {
-              return null;
-            }
-          })();
-
-          if (pos) {
-            posMap.set(init.id, {
-              leftPx: pos.leftPx,
-              widthPx: pos.widthPx,
-              topPx: offsetY,
-            });
-          }
-          datesMap.set(init.id, {
-            startDate: init.startDate!,
-            endDate: init.endDate!,
-          });
-          krMap.set(init.id, lane.keyResult.id);
-          offsetY += INITIATIVE_ROW_HEIGHT;
+      const isCollapsed = collapsedRows.has(row.key);
+      for (const init of row.initiatives) {
+        if (!init.startDate || !init.endDate) continue;
+        rowMap.set(init.id, row.key);
+        if (isCollapsed) continue;
+        let pos: ReturnType<typeof computeBarPosition> | null = null;
+        try {
+          pos = computeBarPosition(init.startDate, init.endDate, columns, columnWidth);
+        } catch {
+          pos = null;
         }
+        if (pos) posMap.set(init.id, { leftPx: pos.leftPx, widthPx: pos.widthPx, topPx: offsetY });
+        datesMap.set(init.id, { startDate: init.startDate, endDate: init.endDate });
+        offsetY += INITIATIVE_ROW_HEIGHT;
       }
     }
 
-    return {
-      initiativePositions: posMap,
-      initiativeDates: datesMap,
-      initiativeKrMap: krMap,
-    };
-  }, [swimLanes, collapsedLanes, columns, columnWidth]);
+    return { initiativePositions: posMap, initiativeDates: datesMap, initiativeRowMap: rowMap };
+  }, [rows, collapsedRows, columns, columnWidth]);
 
   function handleDeleteDep(dep: InitiativeDependency) {
     toast.message("Remove this dependency?", {
@@ -340,7 +463,7 @@ export default function Roadmap() {
   }
 
   // --- Drag-to-reschedule / drag-to-resize -----------------------------------
-  const updateMut = useRoadmapInitiativeDateUpdate(wsId, activeTeamId);
+  const updateMut = useRoadmapInitiativeMove(wsId, activeTeamId);
 
   // Stable ref so the schedule-drag effect doesn't re-register listeners every pointermove.
   // useMutation returns a new object reference each render, so putting updateMut directly
@@ -350,11 +473,18 @@ export default function Roadmap() {
     updateMutateRef.current = updateMut.mutate;
   });
 
-  // No useCallback needed - useDragTimeline captures this via onDragEndRef (line 150
-  // of use-drag-timeline.ts: `onDragEndRef.current = onDragEnd` on every render),
-  // which handles stale-closure protection without needing memo stability here.
-  function onDragEnd(initiativeId: string, startDate: string, endDate: string) {
+  // No useCallback needed - useDragTimeline captures this via onDragEndRef
+  // (`onDragEndRef.current = onDragEnd` on every render), which handles
+  // stale-closure protection without needing memo stability here.
+  // A drop on another row opens the confirm and sends nothing yet (R2).
+  function onDragEnd(initiativeId: string, startDate: string, endDate: string, targetRowKey: string | null = null) {
     if (!wsId) return;
+    if (targetRowKey) {
+      const base = beginRowMove(initiativeId);
+      const plan = base && planRowMove(base, targetRowKey, { startDate, endDate });
+      if (plan) setRowMove(plan);
+      return;
+    }
     updateMut.mutate(
       { initiativeId, payload: { startDate, endDate } },
       { onError: () => toast.error("Couldn't update dates - please try again") },
@@ -366,14 +496,100 @@ export default function Roadmap() {
     columnWidth,
     viewMode: viewMode === "quarter" ? "quarter" : "month",
     onDragEnd,
+    groupBy: config.groupBy,
+    // Read at drag start: viewers and sync-locked bars never change rows.
+    canMoveRow: (id) => {
+      const init = rows.flatMap((r) => r.initiatives).find((i) => i.id === id);
+      return canEdit && !!init && !isInitiativeSyncLocked(init);
+    },
   });
+
+  // --- Moving an initiative to another row (R2, DS7, DS18) ------------------
+  const [rowMove, setRowMove] = useState<RowMove | null>(null);
+
+  /** What the move will change from: captured when the confirm opens, so Undo sends these values. */
+  function beginRowMove(id: string): RowMove | null {
+    const from = rows.find((r) => r.initiatives.some((i) => i.id === id));
+    const init = from?.initiatives.find((i) => i.id === id);
+    if (!from || !init) return null;
+    const before: MoveBefore = {
+      keyResultId: keyResultIdOf.get(id) ?? "",
+      teamId: init.teamId,
+      ownerId: init.ownerId ?? "",
+      status: init.status as InitiativeStatus,
+      progressPercentage: Number(init.progressPercentage),
+      startDate: init.startDate ?? "",
+      endDate: init.endDate ?? "",
+    };
+    return { id, title: init.title, from, before, changes: [] };
+  }
+
+  /** One PATCH with every changed field, and one confirm line per field (DS18). */
+  function planRowMove(base: RowMove, toKey: string, dates?: { startDate: string; endDate: string }): RowMove | null {
+    const to = rows.find((r) => r.key === toKey);
+    const rowPart = to && rowMovePayload(config.groupBy, base.from, to);
+    if (!to || !rowPart) return null;
+    const payload: RoadmapMovePayload = { ...rowPart };
+    const changes = [{ label: ROW_FIELD[config.groupBy], from: base.from.title, to: to.title }];
+    const { startDate, endDate } = base.before;
+    if (dates && (dates.startDate !== startDate || dates.endDate !== endDate)) {
+      Object.assign(payload, dates);
+      changes.push({ label: roadmapCopy.rowMove.fields.dates, from: dateRange(startDate, endDate), to: dateRange(dates.startDate, dates.endDate) });
+    }
+    // An initiative already in the target row carries the new owner's name.
+    const ownerName = payload.ownerId ? to.initiatives[0]?.ownerName ?? null : undefined;
+    return { ...base, payload, ownerName, changes };
+  }
+
+  // After Move: say whether it still shows once roadmap-data has refetched (R11, DS8). A failed refetch says Moved.
+  // One per initiative, so overlapping moves keep their own toast and Undo.
+  const [movedNotices, setMovedNotices] = useState<{ id: string; at: number; undo?: () => void }[]>([]);
+  function confirmRowMove() {
+    const m = rowMove;
+    setRowMove(null);
+    if (!m?.payload) return;
+    const { id, payload, before, ownerName } = m;
+    const refetches = Boolean(payload.keyResultId || payload.teamId || payload.ownerId);
+    // mutateAsync (the board's pattern): each move keeps its own toast.
+    updateMut.mutateAsync({ initiativeId: id, payload, ownerName }).then(
+      (res: { initiative?: Initiative }) => {
+        // P5: the response has no link field; the move knows it. No initiative back: no Undo, never an empty expected.
+        const after = res.initiative && { ...res.initiative, keyResultId: payload.keyResultId ?? before.keyResultId };
+        const undo = undoPayload(before, payload);
+        const notice = { id, at: refetches ? Date.now() : 0, undo: after && (() => void sendUndo(saveQueue, id, undo, after)) };
+        setMovedNotices((list) => [...list.filter((n) => n.id !== id), notice]);
+      },
+      // A 400 or 403 says why, as the panel does; anything else is worth another try.
+      (err: { status?: number; message?: string }) =>
+        toast.error(err?.status === 400 || err?.status === 403 ? err.message : roadmapCopy.list.failed),
+    );
+  }
+
+  // Lanes are memoized: a stable callback that runs the latest closure.
+  const moveToRowRef = useRef<(id: string) => void>(() => {});
+  useEffect(() => {
+    moveToRowRef.current = (id) => {
+      const base = beginRowMove(id);
+      if (base) setRowMove(base);
+    };
+  });
+  const onMoveToRow = useCallback((id: string) => moveToRowRef.current(id), []);
+
+  // R2: while a drag is over another row, the live region names it (DS15).
+  const dragTargetKey = dragHelpers.dragState?.targetRowKey ?? null;
+  const dragTargetTitle = dragTargetKey ? rows.find((r) => r.key === dragTargetKey)?.title ?? null : null;
+  const dragBadgeRef = useRef("");
+  useEffect(() => {
+    if (dragTargetTitle) setAnnouncement((dragBadgeRef.current = roadmapCopy.rowMove.dragBadge(dragTargetTitle)));
+    // Cleared with the target, so re-entering the same row is read again; another read-out stays.
+    else setAnnouncement((a) => (a === dragBadgeRef.current ? "" : a));
+  }, [dragTargetTitle]);
 
   // --- Keyboard move / resize / dependency (WCAG 2.1.1) --------------------
 
-  // Same rule as the PATCH route's requireEditor; the bar adds the pointer
-  // path's sync-lock refusal. Undated rows have no bar and take no arrow keys:
-  // their Schedule button is the keyboard path to dates.
-  const canEdit = currentWorkspace?.role !== "viewer";
+  // canEdit (above) gates the keys; the bar adds the pointer path's sync-lock
+  // refusal. Undated rows have no bar and take no arrow keys: their Schedule
+  // button is the keyboard path to dates.
   const [announcement, setAnnouncement] = useState("");
 
   // An arrow-key change renders as the same DragState a pointer drag does
@@ -419,6 +635,7 @@ export default function Roadmap() {
         currentStartDate: next.startDate,
         currentEndDate: next.endDate,
         offsetPx: 0,
+        targetRowKey: null,
         keyboard: true,
       };
       keyDragRef.current = drag;
@@ -480,6 +697,72 @@ export default function Roadmap() {
     [],
   );
 
+  // --- The initiative side panel (DS4, DS8, DS9, DS13) ----------------------
+
+  /** DS8: on the timeline, in the rows left after filters or the undated tray; on a board, a card the board shows. */
+  const isShownInView = (id: string) =>
+    board
+      ? board.cards.some(
+          (c) => c.id === id && boardShows(board.viewType, { status: c.status, startDate: c.startDate ?? "" }, config.filters.statuses, today),
+        )
+      : rows.some((r) => r.initiatives.some((i) => i.id === id)) || undatedInitiatives.some((i) => i.id === id);
+
+  function openInitiative(id: string) {
+    const rowKey = rows.find((r) => r.initiatives.some((i) => i.id === id))?.key;
+    panelApi.open({ kind: "view", initiativeId: id }, { initiativeId: id, rowKey });
+  }
+  function addToRow(row: RoadmapRow) {
+    panelApi.open({ kind: "create", prefill: createPrefill(row), rowTitle: row.title }, { rowKey: row.key });
+  }
+  const openConfigure = () => panelApi.open({ kind: "configure" });
+  // Lanes and bars are memoized: stable callbacks that run the latest closure.
+  const panelOpenRef = useRef({ openInitiative, addToRow });
+  useEffect(() => {
+    panelOpenRef.current = { openInitiative, addToRow };
+  });
+  const onOpenInitiative = useCallback((id: string) => panelOpenRef.current.openInitiative(id), []);
+  const onAddToRow = useCallback((row: RoadmapRow) => panelOpenRef.current.addToRow(row), []);
+
+  useEffect(() => {
+    if (!movedNotices.length || roadmapDataQ.isFetching) return;
+    const failedAfter = (at: number) => roadmapDataQ.isError && roadmapDataQ.errorUpdatedAt >= at;
+    const due = movedNotices.filter((n) => failedAfter(n.at) || (roadmapDataQ.dataUpdatedAt >= n.at && ready));
+    if (!due.length) return;
+    setMovedNotices((list) => list.filter((n) => !due.includes(n)));
+    for (const n of due) {
+      const action = n.undo && { label: roadmapCopy.board.undo, onClick: n.undo };
+      if (failedAfter(n.at) || isShownInView(n.id)) toast(roadmapCopy.rowMove.moved, { duration: 8000, action });
+      else {
+        toast(roadmapCopy.rowMove.movedHidden, {
+          duration: 8000,
+          action,
+          cancel: { label: roadmapCopy.panel.editFilters, onClick: openConfigure },
+        });
+      }
+    }
+  });
+
+  // R9: after Create, say whether the new initiative shows, once roadmap-data has refetched.
+  // A failed refetch says Added. with no hidden message (DS8).
+  const [added, setAdded] = useState<{ id: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!added || roadmapDataQ.isFetching) return;
+    const refetchFailed = roadmapDataQ.isError && roadmapDataQ.errorUpdatedAt >= added.at;
+    if (!refetchFailed && (roadmapDataQ.dataUpdatedAt < added.at || !ready)) return;
+    setAdded(null);
+    if (refetchFailed || isShownInView(added.id)) toast.success(roadmapCopy.panel.added);
+    else toast.success(roadmapCopy.panel.addedHidden, { action: { label: roadmapCopy.panel.editFilters, onClick: openConfigure } });
+  });
+  function onCreated(created: { id: string }) {
+    panelApi.replace({ kind: "view", initiativeId: created.id }, { initiativeId: created.id, rowKey: panelApi.createRowKey ?? undefined });
+    setAdded({ id: created.id, at: Date.now() });
+    void roadmapDataQ.refetch();
+  }
+  function onGone() {
+    toast(roadmapCopy.panel.gone);
+    panelApi.close();
+  }
+
   // --- Schedule-drag (undated → dated via drag-from-tray) ------------------
 
   const [scheduleDrag, setScheduleDrag] = useState<{
@@ -496,12 +779,7 @@ export default function Roadmap() {
 
   function onScheduleDragStart(initiativeId: string, krId: string, clientX: number) {
     // Auto-expand the target KR lane if it's collapsed.
-    setCollapsedLanes((prev) => {
-      if (!prev.has(krId)) return prev; // unchanged - avoid unnecessary re-render
-      const next = new Set(prev);
-      next.delete(krId);
-      return next;
-    });
+    if (collapsedRows.has(krId)) toggleLane(krId);
     setScheduleDrag({ initiativeId, krId, pointerX: clientX });
   }
 
@@ -578,20 +856,25 @@ export default function Roadmap() {
   // Compute the set of visible KR IDs so the undated section can gate grip handles.
   const visibleKrIds = useMemo(() => {
     const ids = new Set<string>();
-    for (const lane of swimLanes) {
-      ids.add(lane.keyResult.id);
-    }
+    for (const row of rows) if (row.lane) ids.add(row.key);
     return ids;
-  }, [swimLanes]);
+  }, [rows]);
 
-  // Auto-scroll to today on mount and whenever viewMode changes.
+  // Auto-scroll to today once per roadmap and view. todayPx holds the clock
+  // time, so it changes on every data refetch (a save, a drag, a window focus);
+  // scrolling on each change threw the user back to today mid edit.
+  // A remounted timeline (a new element) scrolls again.
+  const scrolledToToday = useRef<{ el: HTMLDivElement; key: string } | null>(null);
   useEffect(() => {
-    if (!scrollContainerRef.current || todayPx === null) return;
     const container = scrollContainerRef.current;
+    if (!container || todayPx === null) return;
+    const key = `${routeId}:${viewMode}`;
+    if (scrolledToToday.current?.el === container && scrolledToToday.current.key === key) return;
+    scrolledToToday.current = { el: container, key };
     const containerWidth = container.clientWidth;
     const targetScroll = LEFT_WIDTH_DESKTOP + todayPx - containerWidth / 3;
     container.scrollLeft = Math.max(0, targetScroll);
-  }, [todayPx, viewMode, isLoading]);
+  }, [todayPx, viewMode, isLoading, routeId]);
 
   const totalColumnsWidth = columns.length * columnWidth;
   const totalWidth = LEFT_WIDTH_DESKTOP + totalColumnsWidth;
@@ -600,188 +883,186 @@ export default function Roadmap() {
   const setUserPref = useSetUserPreference();
   const showAllDeps = userPrefs?.showAllRoadmapDependencies ?? false;
 
-  // Filter popover slot for the header.
-  const filtersSlot = (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-testid="roadmap-filters-button"
+  // The dependency toggle is a personal preference, so it sits in the header
+  // actions row (shown at every width), not in the shared Configure panel.
+  const depsToggle = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={showAllDeps}
+      data-testid="roadmap-show-all-deps-toggle"
+      onClick={() => setUserPref.mutate({ showAllRoadmapDependencies: !showAllDeps })}
+      className="flex min-h-11 items-center gap-2 px-2.5 py-1 rounded-md text-xs md:min-h-0 transition-colors text-left text-muted-foreground hover:bg-muted hover:text-foreground"
+    >
+      <span>{roadmapCopy.page.showAllDeps}</span>
+      <span
+        aria-hidden="true"
+        style={{
+          width: 26,
+          height: 14,
+          borderRadius: 999,
+          background: showAllDeps ? tokens.accent.violet : tokens.border.strong,
+          position: "relative",
+          transition: "background 120ms ease",
+          flexShrink: 0,
+        }}
+      >
+        <span
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 7,
-            padding: "7px 12px",
-            borderRadius: 8,
-            background: statusFilter.size > 0
-              ? `${tokens.accent.violet}1A`
-              : tokens.bg.surface,
-            border: `1px solid ${statusFilter.size > 0 ? `${tokens.accent.violet}66` : tokens.border.default}`,
-            font: '500 12px/1 Inter, system-ui, sans-serif',
-            color: statusFilter.size > 0 ? tokens.fg[1] : tokens.fg[3],
-            cursor: "pointer",
+            position: "absolute",
+            top: 1,
+            left: showAllDeps ? 13 : 1,
+            width: 12,
+            height: 12,
+            borderRadius: "50%",
+            background: "white",
+            transition: "left 120ms ease",
           }}
-        >
-          <ListFilter size={12} style={{ color: statusFilter.size > 0 ? tokens.accent.violetLight : tokens.fg.muted }} />
-          {roadmapCopy.actions.filters}
-          {statusFilter.size > 0 && (
-            <span
-              style={{
-                background: `${tokens.accent.violet}4C`,
-                color: tokens.accent.violetLight,
-                fontSize: 10,
-                padding: "2px 6px",
-                borderRadius: 999,
-                fontWeight: 600,
-              }}
-            >
-              {statusFilter.size}
-            </span>
-          )}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-56 p-2" style={{ background: tokens.bg.surface, borderColor: tokens.border.default }}>
-        <div className="mb-2 px-1">
-          <span
-            style={{
-              font: '600 11px/1 "JetBrains Mono", ui-monospace, monospace',
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
-              color: tokens.fg[4],
-            }}
-          >
-            Dependencies
-          </span>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={showAllDeps}
-          data-testid="roadmap-show-all-deps-toggle"
-          onClick={() =>
-            setUserPref.mutate({ showAllRoadmapDependencies: !showAllDeps })
-          }
-          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-xs transition-colors text-left text-muted-foreground hover:bg-muted hover:text-foreground"
-        >
-          <span>Show all dependencies</span>
-          <span
-            aria-hidden="true"
-            style={{
-              width: 26,
-              height: 14,
-              borderRadius: 999,
-              background: showAllDeps ? tokens.accent.violet : tokens.border.strong,
-              position: "relative",
-              transition: "background 120ms ease",
-              flexShrink: 0,
-            }}
-          >
-            <span
-              style={{
-                position: "absolute",
-                top: 1,
-                left: showAllDeps ? 13 : 1,
-                width: 12,
-                height: 12,
-                borderRadius: "50%",
-                background: "white",
-                transition: "left 120ms ease",
-              }}
-            />
-          </span>
-        </button>
-        <div
-          className="my-2"
-          style={{ borderTop: `1px solid ${tokens.border.subtle}` }}
         />
-        <div className="flex items-center justify-between mb-2 px-1">
-          <span
-            style={{
-              font: '600 11px/1 "JetBrains Mono", ui-monospace, monospace',
-              letterSpacing: "0.1em",
-              textTransform: "uppercase",
-              color: tokens.fg[4],
-            }}
-          >
-            Filter by status
-          </span>
-          {statusFilter.size > 0 && (
-            <button
-              onClick={() => setStatusFilter(new Set())}
-              className="flex items-center gap-1"
-              style={{ font: '500 11px/1 Inter, system-ui, sans-serif', color: tokens.fg[4], cursor: "pointer" }}
-            >
-              <X size={10} /> Clear
-            </button>
-          )}
-        </div>
-        <div className="space-y-0.5">
-          {(["not_started", "in_progress", "blocked", "completed", "cancelled"] as const).map((status) => {
-            const isActive = statusFilter.has(status);
-            const palette = barPaletteFor(status);
-            return (
-              <button
-                key={status}
-                onClick={() => toggleStatus(status)}
-                className={cn(
-                  "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs transition-colors text-left",
-                  isActive ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <div className="w-2 h-2 rounded-full shrink-0" style={{ background: palette.rail }} />
-                <span className="flex-1">{STATUS_LABELS[status]}</span>
-                {isActive && (
-                  <div
-                    className="w-3.5 h-3.5 rounded flex items-center justify-center"
-                    style={{ background: tokens.accent.violet }}
-                  >
-                    <svg width="8" height="8" viewBox="0 0 8 8" fill="none">
-                      <path d="M1.5 4L3.2 5.7L6.5 2.3" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
+      </span>
+    </button>
   );
+
+  // D9: copy the in-app URL; if the clipboard refuses, show it selected for a manual copy.
+  const [linkFallback, setLinkFallback] = useState(false);
+  function copyLink() {
+    const href = window.location.href;
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(href))
+      .then(
+        () => toast.success(roadmapCopy.page.linkCopied),
+        () => setLinkFallback(true),
+      );
+  }
+
+  function retryLoad() {
+    if (roadmapQ.isError) void roadmapQ.refetch();
+    if (roadmapDataQ.isError) void roadmapDataQ.refetch();
+    if (teamsFailed) void teamsQ.refetch();
+  }
+
+  const crumbs = (
+    <TopbarSlot>
+      <div className="flex items-center gap-2" style={{ font: "450 var(--step--1)/1 var(--sans)" }}>
+        <Link href="/roadmap" asChild>
+          <a href="/roadmap" className="crumb">{roadmapCopy.page.crumb}</a>
+        </Link>
+        <ChevronRight size={14} className="crumb" aria-hidden="true" />
+        <span aria-current="page" className="crumb" style={{ fontWeight: 500 }}>
+          {saved?.name ?? roadmapCopy.title}
+        </span>
+      </div>
+    </TopbarSlot>
+  );
+
+  // D4: a deleted roadmap, or one from another workspace.
+  if (missing) {
+    return (
+      <div>
+        {crumbs}
+        <div className="card" style={{ padding: 24 }}>
+          <p className="text-(--ink-1)">{roadmapCopy.page.missing}</p>
+          <Link href="/roadmap" className="btn btn-line btn-sm mt-3">
+            {roadmapCopy.page.backToRoadmaps}
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   // ---------------------------------------------------------------------
   return (
     <>
-      {/* overflow-x:hidden forcibly clips the wide Gantt (Week/Month views
+      {/* overflow-x:clip forcibly clips the wide Gantt (Week/Month views
           can be 4000+px wide) so it can't push the parent container past
           the viewport edge. The Gantt body inside has its own
           overflow-x:auto so users can still scroll the Gantt horizontally
           inside this clipped wrapper. Without this, AppLayout's flex
-          parent grows to fit Gantt content and the header's Share button
-          slides past the right edge in Week/Month views (Quarter/Year
-          totals were small enough not to trigger). */}
-      <div style={{ minWidth: 0, maxWidth: "100%", overflowX: "hidden" }}>
-        <TopbarSlot>
-          <div className="flex items-center gap-2" style={{ font: "450 var(--step--1)/1 var(--sans)" }}>
-            <Link href="/dashboard" asChild>
-              <a href="/dashboard" className="crumb">Home</a>
-            </Link>
-            <ChevronRight size={14} className="crumb" aria-hidden="true" />
-            <span aria-current="page" className="crumb" style={{ fontWeight: 500 }}>
-              {roadmapCopy.title}
-            </span>
-          </div>
-        </TopbarSlot>
+          parent grows to fit Gantt content and the header's actions
+          slide past the right edge in Week/Month views (Quarter/Year
+          totals were small enough not to trigger). clip, not hidden:
+          hidden would make this a scroll container that never scrolls, and
+          the docked side panel's sticky would hold to it, not the page (F2). */}
+      <div style={{ minWidth: 0, maxWidth: "100%", overflowX: "clip" }}>
+        {crumbs}
 
-        <RoadmapHeader
-          eyebrow={rangeText}
-          title={headline}
-          view={viewMode}
-          onViewChange={setViewMode}
-          filtersSlot={filtersSlot}
-        />
+        <Popover open={linkFallback} onOpenChange={setLinkFallback}>
+          <PopoverAnchor asChild>
+            <div>
+              <RoadmapHeader
+                eyebrow={boardView ? roadmapCopy.list.views[boardView] : rangeText}
+                title={board?.headline ?? headline}
+                view={boardView || roadmapQ.isPending ? undefined : viewMode}
+                onViewChange={setViewMode}
+                name={saved?.name ?? ""}
+                canRename={canEdit && !!saved}
+                onRename={(name) =>
+                  saved &&
+                  rename.mutate({ id: saved.id, name }, { onError: () => toast.error(roadmapCopy.list.failed) })
+                }
+                autoFocusName={wantsRename && !!saved}
+                onCopyLink={copyLink}
+                shareSlot={
+                  saved && (
+                    <RoadmapSharePanel key={saved.id} roadmap={saved} canEdit={canEdit} saveStatus={status} teamScoped={!!switcherTeamName} />
+                  )
+                }
+                configureSlot={
+                  <>
+                    {!boardView && depsToggle}
+                    {saved && (
+                      <button
+                        ref={configureRef}
+                        type="button"
+                        className="btn btn-line btn-sm"
+                        aria-expanded={configOpen}
+                        onClick={() => panelApi.open(configOpen ? null : { kind: "configure" })}
+                      >
+                        {roadmapCopy.configure.button}
+                      </button>
+                    )}
+                    {!configOpen && <RoadmapSaveError status={status} onRetry={retry} />}
+                  </>
+                }
+              />
+            </div>
+          </PopoverAnchor>
+          <PopoverContent align="end" className="w-80">
+            <div className="field">
+              <label className="label" htmlFor="roadmap-link-field">{roadmapCopy.page.linkLabel}</label>
+              <input
+                id="roadmap-link-field"
+                className="input"
+                readOnly
+                value={window.location.href}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            </div>
+          </PopoverContent>
+        </Popover>
 
-        {hasRawData && !isLoading && (
-          <RoadmapTipStrip presenceCount={1} />
+        {saved && (
+          <RoadmapScopeLine
+            teamName={switcherTeamName}
+            config={config}
+            removed={removed}
+            visibleCount={board ? board.shown : visibleCount}
+            hiddenInactiveCount={board || showInactive ? 0 : inactiveRows.size}
+            onRemoveId={canEdit ? (kind, id) => setConfig(withoutRemovedId(config, kind, id)) : undefined}
+            colorBy={config.colorBy}
+            teams={teamsInView}
+            // Every card hidden: the board area alone names it and offers Show them (Ruling E).
+            hiddenFinishedCount={board && board.shown > 0 ? board.hidden : 0}
+            onShowFinished={board && board.shown > 0 ? showFinished : undefined}
+            showStatusLegend={!board}
+          />
+        )}
+
+        {ready && hasRawData && !boardView && <RoadmapTipStrip />}
+
+        {/* D4 partial: the timeline still shows without drift tags. A gated feature is not a failure. */}
+        {driftQ.isError && !driftQ.isFeatureGated && (
+          <p className="caption mb-3">{roadmapCopy.page.driftFailed}</p>
         )}
 
         {/* Keyboard edits announce here; the dependency prompt also shows while it waits. */}
@@ -793,50 +1074,108 @@ export default function Roadmap() {
           {announcement}
         </p>
 
+      {/* The board and, on desktop, the Configure aside beside it (D14). */}
+      <div className="flex items-start gap-4">
+      <div className="min-w-0 flex-1">
       {/* Loading */}
-      {isLoading && <RoadmapLoading />}
+      {/* Until the saved roadmap says which view it is, show no skeleton: either shape could be wrong. */}
+      {isLoading && !loadFailed && !roadmapQ.isPending && (boardView ? <RoadmapBoardLoading viewType={boardView} /> : <RoadmapLoading />)}
+
+      {/* Load error: never the empty message, never rows with raw ids. */}
+      {loadFailed && (
+        <div className="alert-drift">
+          <p>{roadmapCopy.page.loadFailed}</p>
+          <button type="button" className="btn btn-line btn-sm mt-2" onClick={retryLoad}>
+            {roadmapCopy.page.retry}
+          </button>
+        </div>
+      )}
 
       {/* Empty state - Pace-voiced */}
-      {!isLoading && !hasData && (
+      {ready && (board ? board.cards.length === 0 : !hasData) && (
         <div className="card" style={{ padding: 12 }}>
-          {inactiveLanes.length > 0 ? (
-            // Every lane folded: the inactive toggle lives inside the board,
-            // so offer it here or the lanes are unreachable.
+          {!board && inactiveRows.size > 0 ? (
+            // Every row folded: the inactive toggle lives inside the board,
+            // so offer it here or the rows are unreachable.
             <EmptyState
               icon={ListTree}
               title={roadmapCopy.empty.allInactive.title}
               description={roadmapCopy.empty.allInactive.description}
               primaryCTA={{
-                label: roadmapCopy.inactive.show(inactiveLanes.length),
+                label: roadmapCopy.inactive.show(inactiveRows.size),
                 onClick: () => setShowInactive(true),
               }}
             />
-          ) : statusFilter.size > 0 && hasRawData ? (
+          ) : filtersActive && hasRawData ? (
             <EmptyState
               icon={ListFilter}
               title={roadmapCopy.empty.noFilterMatches.title}
-              description={roadmapCopy.empty.noFilterMatches.description}
-              primaryCTA={{
-                label: roadmapCopy.empty.noFilterMatches.primaryCTA.label,
-                onClick: () => setStatusFilter(new Set()),
-              }}
+              description={
+                switcherTeamName
+                  ? `${roadmapCopy.empty.noFilterMatches.description} ${roadmapCopy.page.teamSwitcher(switcherTeamName)}`
+                  : roadmapCopy.empty.noFilterMatches.description
+              }
+              primaryCTA={
+                canEdit
+                  ? {
+                      label: roadmapCopy.empty.noFilterMatches.primaryCTA.label,
+                      onClick: () => setConfig({ ...config, filters: {} }),
+                    }
+                  : undefined
+              }
             />
           ) : (
             <EmptyState
               icon={ListTree}
               title={roadmapCopy.empty.noInitiatives.title}
               description={roadmapCopy.empty.noInitiatives.description}
-              primaryCTA={{
-                label: roadmapCopy.empty.noInitiatives.primaryCTA.label,
-                href: "/initiatives",
-              }}
+              // DS4: create mode with no prefill, named for the roadmap. Viewers get no button.
+              primaryCTA={
+                canEdit
+                  ? {
+                      label: roadmapCopy.empty.noInitiatives.primaryCTA.label,
+                      onClick: () => panelApi.open({ kind: "create", prefill: {}, rowTitle: saved?.name ?? roadmapCopy.title }),
+                    }
+                  : undefined
+              }
             />
           )}
         </div>
       )}
 
+      {/* Board body: every card is finished and hidden, or the columns. */}
+      {ready && board && board.cards.length > 0 && (
+        board.shown === 0 ? (
+          <div className="card" style={{ padding: 24 }}>
+            <p className="text-(--ink-1)">{roadmapCopy.board.allHidden}</p>
+            <p className="caption mt-1">{roadmapCopy.board.hiddenFinished(board.hidden)}</p>
+            {showFinished && (
+              <button type="button" className="btn btn-line btn-sm mt-3" onClick={showFinished}>
+                {roadmapCopy.board.showFinished}
+              </button>
+            )}
+          </div>
+        ) : (
+          <RoadmapBoard
+            viewType={board.viewType}
+            initiatives={boardInitiatives}
+            statuses={config.filters.statuses}
+            card={config.card}
+            teamColor={teamColors ? (id) => teamColors.get(id) : null}
+            driftIds={driftedInitiativeIds}
+            canEdit={canEdit}
+            workspaceId={wsId}
+            teamId={activeTeamId}
+            today={today}
+            onOpenInitiative={onOpenInitiative}
+            openInitiativeId={openId}
+            saveQueue={saveQueue}
+          />
+        )
+      )}
+
       {/* Gantt body */}
-      {!isLoading && hasData && (
+      {ready && !board && hasData && (
         <TooltipProvider>
           <div
             ref={scrollContainerRef}
@@ -888,7 +1227,7 @@ export default function Roadmap() {
                           {(viewMode === "month" && (i === 0 || col.start.getMonth() === 0)) ||
                            (viewMode === "quarter" && (i === 0 || col.label === "Q1")) ||
                            (viewMode === "week" && (i === 0 || col.start.getMonth() === 0)) ? (
-                            <span style={{ font: '500 10px/1 "JetBrains Mono", monospace', color: tokens.fg[4] }}>
+                            <span style={{ font: '500 10px/1 var(--mono)', color: tokens.fg[4] }}>
                               {col.subLabel}
                             </span>
                           ) : null}
@@ -899,7 +1238,7 @@ export default function Roadmap() {
                                 borderRadius: 999,
                                 background: `${tokens.accent.violet}26`,
                                 border: `1px solid ${tokens.accent.violet}4C`,
-                                font: '600 9px/1 "JetBrains Mono", monospace',
+                                font: '600 9px/1 var(--mono)',
                                 color: tokens.accent.violetLight,
                               }}
                             >
@@ -963,8 +1302,8 @@ export default function Roadmap() {
                         width={totalWidth}
                         initiativePositions={initiativePositions}
                         initiativeDates={initiativeDates}
-                        initiativeKrMap={initiativeKrMap}
-                        collapsedLanes={collapsedLanes}
+                        initiativeKrMap={initiativeRowMap}
+                        collapsedLanes={collapsedRows}
                         hoveredInitiativeId={hoveredInitiativeId}
                         focusedInitiativeId={focusedInitiativeId}
                         onDeleteDep={handleDeleteDep}
@@ -972,30 +1311,29 @@ export default function Roadmap() {
                     )}
 
                     {(() => {
-                      // Find the lane containing the dragged initiative - only that
-                      // lane gets a non-null dragState prop. All other lanes get a
+                      // Find the row containing the dragged initiative - only that
+                      // row gets a non-null dragState prop. All other rows get a
                       // stable `null`, letting their React.memo skip re-renders during
-                      // drag (which fires ~60×/sec). Without this filter, every drag
-                      // frame would rebuild every lane.
+                      // drag (which fires ~60x/sec).
                       const liveDrag = dragHelpers.dragState ?? keyDrag;
-                      const draggedLaneId =
-                        liveDrag
-                          ? initiativeKrMap.get(liveDrag.initiativeId) ?? null
-                          : null;
+                      const draggedRowKey = liveDrag ? initiativeRowMap.get(liveDrag.initiativeId) ?? null : null;
 
-                      return swimLanes.map((lane) => (
+                      return rows.map((row) => (
                         <RoadmapKRLane
-                          key={lane.keyResult.id}
-                          lane={lane}
-                          isCollapsed={collapsedLanes.has(lane.keyResult.id)}
-                          isInactiveLane={inactiveLanes.includes(lane)}
+                          key={row.key}
+                          row={row}
+                          isCollapsed={collapsedRows.has(row.key)}
+                          isInactiveLane={inactiveRows.has(row)}
                           driftedInitiativeIds={driftedInitiativeIds}
                           totalColumnsWidth={totalColumnsWidth}
                           columns={columns}
                           columnWidth={columnWidth}
-                          setLocation={setLocation}
+                          onOpenInitiative={onOpenInitiative}
+                          onAddToRow={canEdit ? onAddToRow : undefined}
+                          openInitiativeId={openId}
+                          isAddTarget={row.key === panelApi.createRowKey}
                           toggleLane={toggleLane}
-                          dragState={lane.keyResult.id === draggedLaneId ? liveDrag : null}
+                          dragState={row.key === draggedRowKey ? liveDrag : null}
                           startDrag={dragHelpers.startDrag}
                           workspaceId={wsId}
                           canEdit={canEdit}
@@ -1006,13 +1344,20 @@ export default function Roadmap() {
                           linking={linkFrom !== null}
                           onKeyNudge={onKeyNudge}
                           onPickDependency={onPickDependency}
+                          showOwner={config.card.owner}
+                          showProgress={config.card.progress}
+                          keyResultTitles={keyResultTitles}
+                          teamColors={teamColors}
+                          isDropTarget={row.key === dragTargetKey}
+                          moveLabel={row.key === draggedRowKey && dragTargetTitle ? roadmapCopy.rowMove.dragBadge(dragTargetTitle) : null}
+                          onMoveToRow={canEdit && canMoveRows(config.groupBy) ? onMoveToRow : undefined}
                         />
                       ));
                     })()}
                   </div>
 
                   {/* Inactive lanes toggle - sits at the bottom of the gantt body. */}
-                  {inactiveLanes.length > 0 && (
+                  {inactiveRows.size > 0 && (
                     <div
                       className="flex justify-center items-center gap-3"
                       style={{
@@ -1023,7 +1368,7 @@ export default function Roadmap() {
                     >
                       <span
                         style={{
-                          font: '500 11px/1 "JetBrains Mono", monospace',
+                          font: '500 11px/1 var(--mono)',
                           color: tokens.fg[4],
                           letterSpacing: "0.05em",
                           textTransform: "uppercase",
@@ -1034,9 +1379,9 @@ export default function Roadmap() {
                       <button
                         type="button"
                         data-testid="roadmap-inactive-toggle"
-                        onClick={() => setShowInactive(v => !v)}
+                        onClick={() => setShowInactive(!showInactive)}
                         style={{
-                          font: '500 12px/1 Inter, system-ui, sans-serif',
+                          font: '500 12px/1 var(--sans)',
                           color: tokens.accent.violetLight,
                           background: "transparent",
                           border: "none",
@@ -1046,8 +1391,8 @@ export default function Roadmap() {
                         }}
                       >
                         {showInactive
-                          ? roadmapCopy.inactive.hide(inactiveLanes.length)
-                          : roadmapCopy.inactive.show(inactiveLanes.length)}
+                          ? roadmapCopy.inactive.hide(inactiveRows.size)
+                          : roadmapCopy.inactive.show(inactiveRows.size)}
                       </button>
                     </div>
                   )}
@@ -1098,7 +1443,7 @@ export default function Roadmap() {
                     border: `1px solid ${tokens.accent.violet}`,
                     borderRadius: 6,
                     padding: "3px 8px",
-                    font: '600 10px/1.2 "JetBrains Mono", monospace',
+                    font: '600 10px/1.2 var(--mono)',
                     color: tokens.accent.violetLight,
                     whiteSpace: "nowrap",
                     marginBottom: 4,
@@ -1124,7 +1469,7 @@ export default function Roadmap() {
                 >
                   <span
                     style={{
-                      font: '500 11px/1 Inter, system-ui, sans-serif',
+                      font: '500 11px/1 var(--sans)',
                       color: palette.fg,
                       whiteSpace: "nowrap",
                       overflow: "hidden",
@@ -1138,6 +1483,75 @@ export default function Roadmap() {
             );
           })()}
         </TooltipProvider>
+      )}
+      </div>
+      {saved && (
+        <RoadmapConfigurePanel
+          open={configOpen}
+          onClose={() => {
+            panelApi.open(null);
+            configureRef.current?.focus();
+          }}
+          config={config}
+          onChange={(next) => {
+            // A panel change to the saved default wins over this visit's page choice.
+            if (next.zoom !== config.zoom) setViewMode(null);
+            if (next.showInactiveLanes !== config.showInactiveLanes) setShowInactive(null);
+            setConfig(next);
+          }}
+          status={status}
+          onRetry={retry}
+          canEdit={canEdit}
+          teams={teams ?? []}
+          members={members ?? []}
+          plans={plansQ.data?.plans ?? []}
+          lanes={rawSwimLanes}
+          undated={rawUndated}
+          removed={removed}
+          viewType={saved.viewType}
+        />
+      )}
+      {wsId && (panel?.kind === "view" || panel?.kind === "create") && (
+        <RoadmapInitiativePanel
+          open
+          workspaceId={wsId}
+          teamId={activeTeamId}
+          canEdit={canEdit}
+          mode={panel}
+          onClose={panelApi.close}
+          onCreated={onCreated}
+          onGone={onGone}
+          // Not until the post-Create check has run against the refetched roadmap-data (M1).
+          hidden={panel.kind === "view" && ready && added?.id !== panel.initiativeId && !isShownInView(panel.initiativeId)}
+          onEditFilters={openConfigure}
+          saveQueue={saveQueue}
+          onDirtyChange={panelApi.setDirty}
+        />
+      )}
+      </div>
+
+      {/* P8: a switch the page drives while the create form has typed values asks first. */}
+      <AlertDialog open={panelApi.discardQuestion.open} onOpenChange={(o) => !o && panelApi.discardQuestion.keepEditing()}>
+        <AlertDialogContent aria-describedby={undefined}>
+          <AlertDialogTitle>{roadmapCopy.panel.discardTitle}</AlertDialogTitle>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{roadmapCopy.panel.keepEditing}</AlertDialogCancel>
+            <AlertDialogAction onClick={panelApi.discardQuestion.discard}>{roadmapCopy.panel.discard}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* The row move confirm (DS18); from "Move to row…" it lists the other rows first. */}
+      {rowMove && (
+        <RoadmapRowMoveDialog
+          open
+          title={rowMove.title}
+          changes={rowMove.changes}
+          rows={rowMove.payload ? undefined : rows.filter((r) => r.key !== rowMove.from.key).map((r) => ({ key: r.key, title: r.title }))}
+          onPickRow={(key) => setRowMove((m) => (m && planRowMove(m, key)) ?? m)}
+          onConfirm={confirmRowMove}
+          onCancel={() => setRowMove(null)}
+        />
       )}
 
       {/* Initiative dependency picker - opens when a "Link as dependency…" is clicked */}
@@ -1153,12 +1567,12 @@ export default function Roadmap() {
       {/* Edit initiative modal - opens from bar right-click "Edit…" */}
       {editTarget && (() => {
         // Find the initiative data from swim lanes so we can pass initialProps.
-        const editInit = swimLanes
-          .flatMap((l) => l.initiatives)
+        const editInit = rows
+          .flatMap((r) => r.initiatives)
           .find((i) => i.id === editTarget);
         if (!editInit) return null;
-        // Find the current linked KR for this initiative.
-        const currentKrId = editInit.keyResultIds?.[0] ?? null;
+        // The current linked KR is its lane's (roadmap-data sends no keyResultIds).
+        const currentKrId = keyResultIdOf.get(editInit.id) ?? null;
         return (
           <EditInitiativeModal
             open={Boolean(editTarget)}
