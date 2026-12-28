@@ -25,7 +25,7 @@ vi.mock("../middleware/auth", async (importOriginal) => {
 
 import { seedTwoWorkspaces, type TwoWorkspaceFixture } from "../__test-helpers/workspace-fixture";
 import { db } from "../../server/db";
-import { auditLogs, roadmaps, users, workspaceMembers } from "@shared/schema";
+import { auditLogs, roadmaps, users, workspaceMembers, teams, initiatives, initiativeKrLinks, tasks, krCheckins, githubPullRequests, initiativeDependencies } from "@shared/schema";
 import { and, eq, inArray } from "drizzle-orm";
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 90_000 });
@@ -208,7 +208,7 @@ describe("PATCH /:id", () => {
     as(editorId);
     const bi = await builtIn(fx.a.workspaceId);
     const before = (await rowOf(bi.id)).updatedAt.getTime();
-    const res = await request(app).patch(`${A()}/${bi.id}`).send({ config: { groupBy: "team" } });
+    const res = await request(app).patch(`${A()}/${bi.id}`).send({ revision: bi.revision, config: { groupBy: "team" } });
     expect(res.status).toBe(200);
     expect(res.body.data.config.groupBy).toBe("team");
     expect((await rowOf(bi.id)).updatedAt.getTime()).toBeGreaterThan(before);
@@ -224,17 +224,17 @@ describe("PATCH /:id", () => {
     expect((await request(app).patch(`${A()}/${bi.id}`).send({ foo: 1 })).status).toBe(400);
   });
 
-  // protects=audit is not flooded by config edits but a rename and another editor always log; fails_when=counts differ
-  it("audits a rename always and config edits once per editor per 10 minutes", async () => {
+  // protects=each explicit shared save and rename has its own history entry; fails_when=edits are coalesced
+  it("audits each explicit settings save and rename", async () => {
     as(editorId);
     const { body } = await request(app).post(A()).send({ name: "Audited", viewType: "timeline" });
     const id = body.data.id;
-    for (const z of ["week", "quarter", "year"]) await request(app).patch(`${A()}/${id}`).send({ config: { zoom: z } });
-    expect(await audits(id, "roadmap.updated")).toHaveLength(1);
+    for (const [revision, z] of ["week", "quarter", "year"].entries()) await request(app).patch(`${A()}/${id}`).send({ revision, config: { zoom: z } });
+    expect(await audits(id, "roadmap.updated")).toHaveLength(3);
     await request(app).patch(`${A()}/${id}`).send({ name: "Audited 2" });
-    expect(await audits(id, "roadmap.updated")).toHaveLength(2);
+    expect(await audits(id, "roadmap.updated")).toHaveLength(4);
     as(editor2Id);
-    await request(app).patch(`${A()}/${id}`).send({ config: { zoom: "month" } });
+    await request(app).patch(`${A()}/${id}`).send({ revision: 3, config: { zoom: "month" } });
     expect(await audits(id, "roadmap.updated", editor2Id)).toHaveLength(1);
     await db.delete(roadmaps).where(eq(roadmaps.id, id));
   });
@@ -290,5 +290,292 @@ describe("roadmap-data lanes", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.swimLanes.length).toBeGreaterThan(0);
     for (const lane of res.body.data.swimLanes) expect(lane.planId).toBe(fx.a.planId);
+  });
+});
+
+
+describe("roadmap release workflows", () => {
+  it("rejects stale and unversioned replacements on built-in and named views", async () => {
+    as(editorId);
+    const named = (await request(app).post(A()).send({ name: "Zoom", viewType: "timeline" })).body.data;
+    for (const id of [(await builtIn(fx.a.workspaceId)).id, named.id]) {
+      const path = A() + "/" + id;
+      const { revision, config } = (await request(app).get(path)).body.data;
+      const narrowed = { ...config, filters: { statuses: ["in_progress"] } };
+      await request(app).patch(path).send({ revision, config: narrowed }).expect(200);
+      await request(app)
+        .patch(path)
+        .send({ revision, config: { ...config, zoom: "week" } })
+        .expect(409);
+      await request(app).patch(path).send({ config }).expect(409);
+      expect((await rowOf(id)).config).toEqual(narrowed);
+    }
+  });
+  it("keeps private filters with their creator, including viewers, and scopes the parent", async () => {
+    as(viewerId);
+    const roadmapId = (await builtIn(fx.a.workspaceId)).id;
+    const path = A() + "/me/views";
+    const input = { name: "Follow up", filters: { mine: true, blocked: true, search: "Checkout" }, roadmapId };
+    const { body } = await request(app).post(path).send(input).expect(201);
+    await request(app)
+      .post(path)
+      .send({ ...input, filters: { from: "2026-11-30", to: "2026-11-01" } })
+      .expect(400);
+    expect((await request(app).get(path)).body.data).toEqual([body.data]);
+    as(editorId);
+    expect((await request(app).get(path)).body.data).toEqual([]);
+    await request(app)
+      .delete(path + "/" + body.data.id)
+      .expect(404);
+    await request(app)
+      .post(base(fx.b.workspaceId) + "/me/views")
+      .send(input)
+      .expect(404);
+    as(viewerId);
+    await request(app)
+      .delete(path + "/" + body.data.id)
+      .expect(200);
+    expect((await request(app).get(path)).body.data).toEqual([]);
+  });
+  it("orders work independently, schedules once and never deletes the linked initiative", async () => {
+    const path = A() + "/workspace/planning";
+    const post = (revision: number, change: object) => request(app).post(path).send({ revision, change });
+    const add = {
+      action: "add",
+      item: { kind: "idea", title: "Support refunds", horizon: "Next", reason: "Reduce churn" },
+    };
+    as(viewerId);
+    await post(0, add).expect(403);
+    await request(app).get(path).expect(200);
+    as(editorId);
+    await db.update(teams).set({ isDefault: true }).where(eq(teams.id, fx.a.teamId));
+    const first = (await post(0, add).expect(200)).body.data.items[0];
+    expect(first.initiativeId).toBeUndefined();
+    const id = first.id;
+    await post(0, add).expect(409);
+    await post(1, { action: "rank", initiativeId: fx.b.initiativeId, horizon: "Next", reason: "" }).expect(404);
+    const other = (
+      await post(1, { action: "rank", initiativeId: fx.a.initiativeId, horizon: "Next", reason: "" }).expect(200)
+    ).body.data.items[1];
+    await post(2, { action: "rank", initiativeId: fx.a.initiativeId, horizon: "Next", reason: "" }).expect(400);
+    const moved = await post(2, { action: "move", id: other.id, rank: 1, horizon: "Next" }).expect(200);
+    expect(moved.body.data.items.map((i: any) => i.id)).toEqual([other.id, id]);
+    await post(3, {
+      action: "add",
+      item: { kind: "milestone", title: "Release", date: "2027-02-29", reason: "" },
+    }).expect(400);
+    await post(3, {
+      action: "add",
+      item: { kind: "milestone", title: "Release", date: "2027-02-28", reason: "" },
+    }).expect(200);
+    const schedule = { action: "schedule", id, startDate: "2027-01-10", endDate: "2027-02-05", keyResultId: fx.a.krId };
+    await post(4, { ...schedule, keyResultId: fx.b.krId }).expect(404);
+    await post(4, { ...schedule, endDate: "2027-01-02" }).expect(400);
+    const pair = await Promise.all([post(4, schedule), post(4, schedule)]);
+    expect(pair.map((r) => r.status).sort()).toEqual([200, 409]);
+    const created = pair.find((r) => r.status === 200)!.body.data.items.find((i: any) => i.id === id).initiativeId;
+    await post(5, schedule).expect(400);
+    await post(5, { action: "move", id, horizon: "Later", rank: 1 }).expect(200);
+    await post(6, { action: "remove", id }).expect(200);
+    const [row] = await db.select().from(initiatives).where(eq(initiatives.id, created));
+    expect(row).toMatchObject({ startDate: schedule.startDate, endDate: schedule.endDate, ownerId: editorId });
+    expect(await db.select().from(initiativeKrLinks).where(eq(initiativeKrLinks.initiativeId, created))).toMatchObject([
+      { keyResultId: fx.a.krId },
+    ]);
+    expect((await request(app).get(base(fx.b.workspaceId) + "/workspace/planning")).body.data.items).toEqual([]);
+  });
+  it("validates dates, exposes unlinked work, respects task and provider ownership", async () => {
+    as(editorId);
+    await db.update(teams).set({ isDefault: true }).where(eq(teams.id, fx.a.teamId));
+    const path = "/api/workspaces/" + fx.a.workspaceId + "/initiatives";
+    const data = {
+      title: "One day",
+      startDate: "2026-02-28",
+      endDate: "2026-02-28",
+      keyResultIds: [fx.a.krId],
+      status: "completed",
+    };
+    for (const endDate of ["2026-02-29", "2026-02-27", "invalid"])
+      await request(app)
+        .post(path)
+        .send({ ...data, endDate })
+        .expect(400);
+    const row = (await request(app).post(path).send(data).expect(201)).body.data.initiative;
+    expect(Number(row.progressPercentage)).toBe(100);
+    const url = path + "/" + row.id;
+    await request(app).patch(url).send({ startDate: "2026-03-01" }).expect(400);
+    await db.delete(initiativeKrLinks).where(eq(initiativeKrLinks.initiativeId, row.id));
+    const read = async () => (await request(app).get(path + "/roadmap-data")).body.data;
+    expect((await read()).unlinkedInitiatives.map((i: any) => i.id)).toContain(row.id);
+    await request(app).patch(url).send({ keyResultId: fx.a.krId }).expect(200);
+    expect((await read()).unlinkedInitiatives.map((i: any) => i.id)).not.toContain(row.id);
+    await db
+      .insert(tasks)
+      .values({
+        workspaceId: fx.a.workspaceId,
+        teamId: fx.a.teamId,
+        number: 21,
+        title: "Finish",
+        initiativeId: row.id,
+      });
+    await request(app).patch(url).send({ progressPercentage: 50 }).expect(400);
+    await db
+      .update(initiatives)
+      .set({ externalIntegrationType: "linear", externalIntegrationId: "test-sync" })
+      .where(eq(initiatives.id, row.id));
+    for (const field of [{ endDate: "2026-03-01" }, { status: "blocked" }, { progressPercentage: 80 }])
+      await request(app).patch(url).send(field).expect(409);
+  });
+});
+
+describe("roadmap review", () => {
+  const review = (input: object) =>
+    request(app)
+      .post(A() + "/workspace/review")
+      .send({ days: 30, ...input });
+  it("rejects unknown work, foreign views, bad history periods and nonmembers", async () => {
+    as(editorId);
+    const foreign = await builtIn(fx.b.workspaceId);
+    await review({ initiativeIds: [], roadmapId: foreign.id }).expect(404);
+    await review({ initiativeIds: [fx.a.initiativeId, fx.b.initiativeId] }).expect(404);
+    await review({ initiativeIds: [], days: -1 }).expect(400);
+    await review({ initiativeIds: [], workspaceId: fx.b.workspaceId }).expect(400);
+    as(fx.outsiderUserId);
+    expect([403, 404]).toContain((await review({ initiativeIds: [] })).status);
+  });
+
+  it("allows viewers, groups delivery by real links and keeps private check-ins and raw audit payloads out", async () => {
+    as(viewerId);
+    const { workspaceId, teamId, initiativeId, krId } = fx.a;
+    const [task] = await db
+      .insert(tasks)
+      .values({ workspaceId, teamId, initiativeId, number: 72, title: "Review fixture", status: "done" })
+      .returning();
+    const pr = {
+      workspaceId,
+      repoFullName: "org/sample",
+      state: "merged" as const,
+      mergedAt: new Date(),
+      openedAt: new Date(),
+      lastActivityAt: new Date(),
+    };
+    await db.insert(githubPullRequests).values([
+      { ...pr, number: 1, title: "Direct evidence", taskId: task.id, keyResultId: krId },
+      { ...pr, number: 2, title: "Context only", keyResultId: krId },
+      { ...pr, number: 3, title: "Excluded", workspaceId: fx.b.workspaceId, taskId: task.id },
+    ]);
+    await db
+      .insert(krCheckins)
+      .values([
+        ...Array.from({ length: 8 }, (_, i) => ({
+          keyResultId: krId,
+          userId: editorId,
+          newValue: String(i),
+          createdAt: new Date(2026, 0, i + 1),
+          comment: "Excluded",
+        })),
+        { keyResultId: krId, userId: editorId, newValue: "999", visibility: "private", comment: "Excluded" },
+      ]);
+    await db
+      .insert(auditLogs)
+      .values({
+        workspaceId,
+        entityId: initiativeId,
+        entityType: "initiative",
+        action: "initiative_updated",
+        metadata: { description: "Excluded", status: "blocked" },
+      });
+    await db
+      .insert(initiativeDependencies)
+      .values({ workspaceId, fromInitiativeId: fx.b.initiativeId, toInitiativeId: initiativeId });
+    const res = await review({ initiativeIds: [initiativeId, initiativeId] }).expect(200);
+    expect(res.headers["cache-control"]).toContain("no-store");
+    const data = res.body.data;
+    expect(data.work).toHaveLength(1);
+    expect(data.tasks).toMatchObject([{ title: "Review fixture", status: "done" }]);
+    expect(data.pulls).toHaveLength(2);
+    expect(data.pulls.find((p: any) => p.number === 2).taskId).toBeNull();
+    expect(data.outcomes[0].measurements.map((m: any) => Number(m.value))).toEqual([7, 6, 5, 4, 3, 2]);
+    expect(data.changes.some((c: any) => c.detail === "Status blocked")).toBe(true);
+    expect(JSON.stringify(data)).not.toContain("Excluded");
+    expect(JSON.stringify(data)).not.toContain(fx.b.initiativeId);
+    const empty = (await review({ initiativeIds: [] }).expect(200)).body.data;
+    expect(empty).toMatchObject({ work: [], outcomes: [], changes: [], edges: [], tasks: [], pulls: [] });
+  });
+
+  it("preserves both sides of a date change, every saved revision, and planning movement after removal", async () => {
+    as(editorId);
+    const { workspaceId, initiativeId } = fx.a;
+    const before = (await db.select().from(initiatives).where(eq(initiatives.id, initiativeId)))[0];
+    const map = (await request(app).post(A()).send({ name: "Delivery review", viewType: "timeline" })).body.data;
+    await request(app)
+      .patch(A() + "/" + map.id)
+      .send({ revision: 0, config: { zoom: "year" } })
+      .expect(200);
+    await request(app)
+      .patch(A() + "/" + map.id)
+      .send({ revision: 0, config: { zoom: "week" } })
+      .expect(409);
+    await request(app)
+      .patch("/api/workspaces/" + workspaceId + "/initiatives/" + initiativeId)
+      .send({ endDate: "2027-06-17" })
+      .expect(200);
+    const path = A() + "/workspace/planning";
+    const post = async (change: object) => {
+      const revision = (await request(app).get(path)).body.data.revision;
+      return (await request(app).post(path).send({ revision, change }).expect(200)).body.data;
+    };
+    const added = await post({
+      action: "add",
+      item: { kind: "idea", title: "History fixture", horizon: "Next", reason: "Excluded reason" },
+    });
+    const id = added.items.find((i: any) => i.title === "History fixture").id;
+    await post({ action: "move", id, horizon: "Now", rank: 1 });
+    await post({ action: "edit", id, item: { kind: "idea", title: "Renamed fixture", horizon: "Now", reason: "" } });
+    await post({ action: "remove", id });
+    const milestone = { kind: "milestone", title: "History checkpoint", date: "2027-06-16", reason: "Excluded reason" };
+    const addedDate = await post({ action: "add", item: milestone });
+    const dateId = addedDate.items.find((i: any) => i.title === milestone.title).id;
+    await post({ action: "edit", id: dateId, item: { ...milestone, date: "2027-06-17" } });
+    await post({ action: "remove", id: dateId });
+    const read = async (planning: boolean) =>
+      (await review({ initiativeIds: [initiativeId], roadmapId: map.id, planning }).expect(200)).body.data.changes;
+    const changes = await read(false);
+    expect(changes.filter((c: any) => c.action === "Saved roadmap")).toMatchObject([
+      { detail: "Zoom month → year · Revision 1" },
+    ]);
+    expect(changes.some((c: any) => c.detail === "Finish " + before.endDate + " → 2027-06-17")).toBe(true);
+    expect(JSON.stringify(changes)).not.toContain("History fixture");
+    const planning = await read(true);
+    expect(planning.some((c: any) => c.subject === "History fixture" && c.detail.includes("→ Now #1"))).toBe(true);
+    expect(planning.filter((c: any) => c.planningItemId === id).map((c: any) => c.action).sort()).toEqual([
+      "Added idea", "Moved priority", "Removed priority only (no schedule change)", "Renamed priority",
+    ]);
+    expect(planning.filter((c: any) => c.planningItemId === dateId).map((c: any) => c.action).sort()).toEqual([
+      "Added milestone", "Edited milestone", "Removed milestone",
+    ]);
+    expect(JSON.stringify(planning)).not.toContain("Excluded reason");
+  });
+
+  it("bounds the feed, excludes stale changes and keeps the selected history period", async () => {
+    as(viewerId);
+    const { workspaceId, initiativeId } = fx.a;
+    const log = { workspaceId, entityId: initiativeId, entityType: "initiative", action: "initiative_updated" };
+    await db
+      .insert(auditLogs)
+      .values(
+        Array.from({ length: 102 }, (_, i) => ({
+          ...log,
+          createdAt: new Date(Date.now() - (i === 101 ? 95 : 15) * 86400000),
+          metadata: { status: i === 101 ? "old_record" : "past_record" },
+        })),
+      );
+    const latest = await review({ initiativeIds: [initiativeId], days: 7 }).expect(200);
+    expect(JSON.stringify(latest.body.data.changes)).not.toContain("past record");
+    const month = await review({ initiativeIds: [initiativeId], days: 30 }).expect(200);
+    expect(month.body.data.moreHistory).toBe(true);
+    expect(month.body.data.changes).toHaveLength(100);
+    expect(JSON.stringify(month.body.data.changes)).toContain("past record");
+    expect(JSON.stringify(month.body.data.changes)).not.toContain("old record");
   });
 });

@@ -138,8 +138,9 @@ html[data-theme="editorial"] main .content a.btn,html[data-theme="editorial"] ma
 
 html[data-theme="editorial"] .rule{height:1px;background:var(--rule);border:0;margin:0}
 
-html[data-theme="editorial"] .wrap{max-width:var(--wide);margin:0 auto;padding:0 var(--s6)}
-html[data-theme="editorial"] .band{padding:var(--s9) 0}
+/* A section can use both classes. Keep gutters and vertical spacing independent. */
+html[data-theme="editorial"] .wrap{max-width:var(--wide);margin:0 auto;padding-inline:var(--s6)}
+html[data-theme="editorial"] .band{padding-block:var(--s9)}
 
 /* ---- ui.css: buttons ---- */
 html[data-theme="editorial"] .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:var(--r-md);font:500 var(--step--1)/1 var(--sans);cursor:pointer;transition:background 140ms var(--ease),border-color 140ms var(--ease),color 140ms var(--ease);text-decoration:none}
@@ -282,7 +283,7 @@ html[data-theme="editorial"] *:focus-visible{outline:2px solid var(--ed-accent);
 html[data-theme="editorial"] .input:focus-visible{outline:2px solid var(--ed-accent);outline-offset:2px;box-shadow:0 0 0 3px var(--ed-accent-tint)}
 html[data-theme="editorial"] .skip-link{position:absolute;left:-9999px;top:8px;z-index:100;padding:10px 14px;background:var(--ink-1);color:var(--ink-on);border-radius:var(--r-md)}
 html[data-theme="editorial"] .skip-link:focus{left:8px}
-html[data-theme="editorial"] #how,html[data-theme="editorial"] #drift,html[data-theme="editorial"] #pace,html[data-theme="editorial"] #teams{scroll-margin-top:76px}
+html[data-theme="editorial"] :is(#how,#drift,#pace,#teams,#open-source,#breaks,#closing){scroll-margin-top:76px}
 @media (pointer: coarse){
   html[data-theme="editorial"] .btn-sm,html[data-theme="editorial"] .navitem,html[data-theme="editorial"] .iconbtn,html[data-theme="editorial"] .seg > *,html[data-theme="editorial"] .rowaction,html[data-theme="editorial"] .wsrow{min-height:44px}
   html[data-theme="editorial"] .gantt > button{min-height:44px;margin-block:-9px}
@@ -292,7 +293,8 @@ html[data-theme="editorial"] #how,html[data-theme="editorial"] #drift,html[data-
 @media (max-width: 767px){
   html[data-theme="editorial"] .editorial .display{font-size:clamp(2.5rem, 9vw, 5.25rem)}
   html[data-theme="editorial"] .editorial h2{font-size:clamp(1.75rem, 6vw, 2.75rem)}
-  html[data-theme="editorial"] .wrap{padding:0 20px}
+  html[data-theme="editorial"] .wrap{padding-inline:20px}
+  html[data-theme="editorial"] .wrap.band{padding-block:var(--s7)}
 }
 @media (prefers-reduced-motion: reduce){
   html[data-theme="editorial"] .marquee-track,html[data-theme="editorial"] .menu{animation:none !important}

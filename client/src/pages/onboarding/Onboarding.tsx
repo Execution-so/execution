@@ -322,23 +322,30 @@ export default function Onboarding() {
       });
       const body = await res.json();
       const data = body.data ?? {};
+      const trialEndedLine =
+        typeof body.error === "string" && body.error.trim().length > 0
+          ? body.error
+          : "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces are deleted 90 days after the trial or plan ends.";
       const assistant: Message = {
         id: `a-${Date.now()}`,
         role: "assistant",
         content:
           data.response ??
-          (body.error === "ai_not_configured"
-            ? aiNotConfiguredLine
-            : body.error === "ai_key_rejected"
-              ? selfHosted
-                ? onboardingCopy.conversation.errors.aiKeyRejectedSelfHosted
-                : onboardingCopy.conversation.errors.aiKeyRejected
-              : body.error === "ai_unavailable"
-                ? onboardingCopy.conversation.errors.aiUnavailable
-                : onboardingCopy.conversation.errors.generic),
+          (res.status === 402 || body.code === "TRIAL_ENDED"
+            ? trialEndedLine
+            : body.error === "ai_not_configured"
+              ? aiNotConfiguredLine
+              : body.error === "ai_key_rejected"
+                ? selfHosted
+                  ? onboardingCopy.conversation.errors.aiKeyRejectedSelfHosted
+                  : onboardingCopy.conversation.errors.aiKeyRejected
+                : body.error === "ai_unavailable"
+                  ? onboardingCopy.conversation.errors.aiUnavailable
+                  : onboardingCopy.conversation.errors.generic),
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, assistant]);
+      if (!res.ok) return;
       if (data.conversationId) {
         setConversationId(data.conversationId);
         nextConversationId = data.conversationId;
@@ -646,7 +653,9 @@ export default function Onboarding() {
           rewindWithLine(
             code === "ai_not_configured"
               ? aiNotConfiguredLine
-              : "I hit a snag drafting your strategy. Want me to try again? (Code: " + code + ")",
+              : code === "trial_ended" || code === "TRIAL_ENDED"
+                ? "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces are deleted 90 days after the trial or plan ends."
+                : "I hit a snag drafting your strategy. Want me to try again? (Code: " + code + ")",
           );
         }}
       />

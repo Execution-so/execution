@@ -125,11 +125,7 @@ router.post(
         });
       }
 
-      const current = await getInitiativeAssignees(initiativeId);
-      const currentIds = new Set(current.map((a) => a.userId));
-      const trulyNew = parsed.data.userIds.filter((id) => !currentIds.has(id));
-
-      await addInitiativeAssignees(
+      const trulyNew = await addInitiativeAssignees(
         initiativeId,
         parsed.data.userIds,
         req.user!.id

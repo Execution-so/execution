@@ -8,7 +8,9 @@
  * `edition/check.sh` to compile the free code with the paid code deleted.
  */
 import type { Express } from "express";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { OvernightCard } from "@shared/overnight-cards";
+import type { RemoteMcpContext } from "./lib/mcp/remote-server";
 
 export interface EditionJobContext {
   log: (message: string, source?: string) => void;
@@ -35,6 +37,9 @@ export async function listOvernightCards(_workspaceId: string, _now: Date): Prom
 
 /** Mounts paid routes. Called after the free routes are mounted. */
 export function registerEditionRoutes(_app: Express): void {}
+
+/** Adds paid tools to the remote MCP server built for one request. Paid: capacity. */
+export function addEditionMcpTools(_server: McpServer, _ctx: RemoteMcpContext): void {}
 
 /** Starts paid scheduled jobs. */
 export function startEditionJobs(_ctx: EditionJobContext): void {}

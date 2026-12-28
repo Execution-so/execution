@@ -2,7 +2,7 @@ import { useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } fr
 import { Link } from "wouter";
 import { toast } from "sonner";
 import { initiativeStatusEnum } from "@shared/schema";
-import { useInitiative, useTeams, useWorkspaceKeyResults, useWorkspaceMembers } from "@/hooks/use-api";
+import { peopleOnly, useInitiative, useTeams, useWorkspaceKeyResults, useWorkspaceMembers } from "@/hooks/use-api";
 import { useAssignableTeams } from "@/hooks/use-assignable-teams";
 import { isRefusalStatus, isRefused, type InitiativeSaveQueue } from "@/hooks/use-initiative-save-queue";
 import { RoadmapSidePanel, PANEL_TEXT } from "@/components/roadmap/RoadmapSidePanel";
@@ -16,6 +16,7 @@ import { initiativeDetailCopy } from "@/lib/copy/initiativeDetail";
 import { cn } from "@/lib/utils";
 import { datesError, day, fullDate, progressError, titleError } from "./initiative-panel/checks";
 import { Failed, FieldError, Placeholder, ReadOnlyField, Section, SelectField } from "./initiative-panel/parts";
+import { ReviewButton } from "./RoadmapReview";
 import { DependenciesSection } from "./initiative-panel/DependenciesSection";
 import { CreateInitiativeForm } from "./initiative-panel/CreateInitiativeForm";
 
@@ -224,6 +225,7 @@ function InitiativeView({ open, workspaceId, canEdit, onClose, onGone, hidden, o
 
   // The sync writes dates, status and progress (controller ruling F5); the rest stays editable.
   const locked = i ? isInitiativeSyncLocked(i) : false;
+  const fromTasks = !i?.externalLink && (query.data?.taskCount ?? 0) > 0;
   const editDates = canEdit && !locked;
   const value = (k: keyof Drafts, key: string) => drafts.current[k] ?? shown(key);
   const inputProps = (k: ErrorKey, errId: string) => ({
@@ -249,6 +251,7 @@ function InitiativeView({ open, workspaceId, canEdit, onClose, onGone, hidden, o
           {initiativeStatusEnum.enumValues.map((s) => <SelectItem key={s} value={s}>{stamp(s)}</SelectItem>)}
         </SelectField>
       ) : stamp(status)}
+      <ReviewButton ws={workspaceId} ids={[id]} name={i.title} canEdit={canEdit} onSend={onClose} />
       <Link href={`/initiatives/${id}`} className="btn btn-line btn-sm ml-auto">{copy.openFullPage}</Link>
     </>
   );
@@ -290,7 +293,8 @@ function InitiativeView({ open, workspaceId, canEdit, onClose, onGone, hidden, o
     const choices = krs.data?.keyResults ?? [];
     const current = choices.find((k) => k.id === krId);
     const plans = Array.from(new Set(choices.map((k) => k.planName)));
-    const memberList = members.data?.members ?? [];
+    // People only: an agent owns nothing in v1 (spec D5); a current owner not listed still shows below.
+    const memberList = peopleOnly(members.data?.members ?? []);
     const owners = memberList.some((m) => m.userId === shown("ownerId"))
       ? memberList.map((m) => ({ id: m.userId, name: m.fullName ?? m.email }))
       : [{ id: i.ownerId, name: query.data?.owner?.fullName ?? i.ownerName ?? roadmapCopy.rows.unknownOwner }, ...memberList.map((m) => ({ id: m.userId, name: m.fullName ?? m.email }))];
@@ -384,7 +388,8 @@ function InitiativeView({ open, workspaceId, canEdit, onClose, onGone, hidden, o
                   </SelectField>
                 </>
               )}
-              {!locked && <div className="field">
+              {fromTasks && !locked && <p className={PANEL_TEXT}>Progress from tasks · {shown("progressPercentage")}%</p>}
+              {!locked && !fromTasks && <div className="field">
                 <label className="label" htmlFor={progressId}>{F.progress}</label>
                 <input
                   id={progressId}

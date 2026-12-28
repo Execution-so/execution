@@ -13,8 +13,7 @@ import { getAllActiveWorkspaces, calculateAndCreateVelocitySnapshot, expireStale
 import { runProactiveMonitoring } from "./lib/monitoring";
 import { runCycleJob } from "./lib/tasks/cycles";
 import { runCheckinReminders } from "./lib/checkin-reminders";
-import { downgradeAllExpiredTrials } from "./lib/billing/trial-manager";
-import { resetWorkspaceTokenBudget, getWorkspaceIntegrations } from "./storage";
+import { getWorkspaceIntegrations } from "./storage";
 import { syncAllLinearInitiatives } from "./lib/integrations/linear-sync";
 import { syncAllJiraInitiatives } from "./lib/integrations/jira-sync";
 import { runMetricSnapshotJob, pruneOldMetricSnapshots } from "./lib/dashboard/metric-snapshot";
@@ -134,13 +133,6 @@ function startScheduledJobs() {
   // (~24.9 days) to 1 ms, so a 30-day interval re-fires continuously and the
   // DELETE scan runs back-to-back forever. cleanupOldPredictions(90) is
   // idempotent, so a daily run is harmless and keeps the table bounded.
-
-  // Trial expiry - run daily (10-min initial delay)
-  setTimeout(async () => {
-    log("Running initial trial expiry check...", "scheduler");
-    await runTrialExpiryJob();
-  }, 600_000);
-  setInterval(runTrialExpiryJob, DAY_MS);
 
   // Token budget reset - run daily (11-min initial delay)
   setTimeout(async () => {
@@ -340,47 +332,16 @@ async function runExpireStaleActionsJob() {
   }
 }
 
-let trialExpiryJobRunning = false;
-async function runTrialExpiryJob() {
-  if (trialExpiryJobRunning) return;
-  trialExpiryJobRunning = true;
-  try {
-    const downgraded = await downgradeAllExpiredTrials();
-    if (downgraded > 0) {
-      log(`Downgraded ${downgraded} workspace(s) with expired trials`, "scheduler");
-    }
-  } catch (err) {
-    console.error("Trial expiry job failed:", err);
-  } finally {
-    trialExpiryJobRunning = false;
-  }
-}
 
 let tokenBudgetResetJobRunning = false;
 async function runTokenBudgetResetJob() {
   if (tokenBudgetResetJobRunning) return;
   tokenBudgetResetJobRunning = true;
   try {
-    // Find workspaces whose token budget needs resetting
-    const { db } = await import("./db");
-    const { workspaces } = await import("@shared/schema");
-    const { lt, isNotNull } = await import("drizzle-orm");
-
-    const now = new Date();
-    const dueWorkspaces = await db
-      .select({ id: workspaces.id })
-      .from(workspaces)
-      .where(lt(workspaces.tokenBudgetResetAt, now));
-
-    for (const ws of dueWorkspaces) {
-      try {
-        await resetWorkspaceTokenBudget(ws.id);
-      } catch (err) {
-        console.error(`Token budget reset failed for workspace ${ws.id}:`, err);
-      }
-    }
-    if (dueWorkspaces.length > 0) {
-      log(`Reset token budgets for ${dueWorkspaces.length} workspace(s)`, "scheduler");
+    const { runMonthlyTokenReset } = await import("./lib/billing/token-tracker");
+    const { reset, freeBudget, keptBudget } = await runMonthlyTokenReset();
+    if (reset + freeBudget + keptBudget > 0) {
+      log(`Token budgets: reset ${reset}, first month with the Free budget ${freeBudget}, first month with their own budget ${keptBudget}`, "scheduler");
     }
   } catch (err) {
     console.error("Token budget reset job failed:", err);
@@ -488,7 +449,7 @@ app.use((req, res, next) => {
 
   res.on("finish", () => {
     const duration = Date.now() - start;
-    if (path.startsWith("/api")) {
+    if (path.startsWith("/api") || path.startsWith("/mcp")) {
       log(buildApiLogLine(req.method, path, res.statusCode, duration, capturedJsonResponse));
     }
   });
@@ -536,7 +497,9 @@ app.use((req, res, next) => {
   // this serves both the API and the client.
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "3000", 10);
-  httpServer.listen(port, "0.0.0.0", () => {
+  // Dev mode runs the Vite dev server in this process: keep it off the network.
+  const host = process.env.NODE_ENV === "production" && process.env.LISTEN_LOCAL_ONLY !== "true" ? "0.0.0.0" : "127.0.0.1";
+  httpServer.listen(port, host, () => {
     log(`serving on port ${port}`);
 
     // Scheduled jobs - start after server is listening

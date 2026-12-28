@@ -17,8 +17,12 @@ import {
   removeUserFromTeam,
   getUserTeamRole,
   getWorkspaceMember,
+  getUser,
   createAuditLog,
 } from "../storage";
+
+/** An agent member keeps the one team it was added to, as an editor (decision 0015): these routes leave it alone. */
+const isAgent = async (userId: string) => (await getUser(userId))?.kind === "agent";
 import { updateTeamInWorkspace, deleteTeamInWorkspace, countTeamInitiativesInWorkspace } from "../storage-scoped";
 import { deleteTeamNarratives } from "../edition-pace";
 import { TASK_KEY_RE } from "@shared/tasks";
@@ -376,6 +380,7 @@ router.get(
             email: m.user.email,
             fullName: m.user.fullName,
             avatarUrl: m.user.avatarUrl,
+            kind: m.user.kind,
             role: m.teamRole.role,
             isPrimaryTeam: m.teamRole.isPrimaryTeam,
             joinedAt: m.teamRole.createdAt,
@@ -416,6 +421,9 @@ router.post(
       const wsMember = await getWorkspaceMember(req.workspaceId!, userId);
       if (!wsMember) {
         return res.status(400).json({ success: false, error: "User is not a workspace member" });
+      }
+      if (await isAgent(userId)) {
+        return res.status(404).json({ success: false, error: "User not found" });
       }
 
       // Check if already in team
@@ -471,7 +479,7 @@ router.patch(
 
       const userId = req.params.userId as string;
       const existing = await getUserTeamRole(userId, req.params.teamId as string);
-      if (!existing) {
+      if (!existing || (await isAgent(userId))) {
         return res.status(404).json({ success: false, error: "User is not a team member" });
       }
 
@@ -512,7 +520,7 @@ router.delete(
     try {
       const userId = req.params.userId as string;
       const existing = await getUserTeamRole(userId, req.params.teamId as string);
-      if (!existing) {
+      if (!existing || (await isAgent(userId))) {
         return res.status(404).json({ success: false, error: "User is not a team member" });
       }
 

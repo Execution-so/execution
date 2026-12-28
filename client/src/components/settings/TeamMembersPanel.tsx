@@ -29,6 +29,7 @@ import {
 import { SkeletonTableRow } from "@/components/ui/skeleton-screens";
 import {
   useWorkspaceMembers,
+  peopleOnly,
   useWorkspaceInvitations,
   useTeams,
   useInviteMember,
@@ -142,7 +143,8 @@ export function TeamMembersPanel({ workspaceId, isAdmin }: TeamMembersPanelProps
   const removeMutation = useRemoveWorkspaceMember(workspaceId);
   const revokeMutation = useRevokeWorkspaceInvitation(workspaceId);
 
-  const members = membersData?.members ?? [];
+  // Agents have their own section, where removing one also revokes its key.
+  const members = peopleOnly(membersData?.members ?? []);
   const pendingInvitations = invitationsData?.invitations ?? [];
   const teamsList = teamsData?.teams ?? [];
 

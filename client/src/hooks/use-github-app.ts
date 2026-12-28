@@ -132,6 +132,7 @@ export function githubReturnError(answer: GithubReturn): string {
   const copy = integrationsCopy.githubReturn;
   if (answer.reason === "installation_already_linked") return copy.alreadyLinked;
   if (answer.reason === "app_registration_failed") return copy.appFailed;
+  if (answer.reason === "trial_ended") return copy.trialEnded;
   return copy.failed;
 }
 

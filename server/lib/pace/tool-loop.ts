@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type Anthropic from "@anthropic-ai/sdk";
 import { APIUserAbortError } from "@anthropic-ai/sdk";
 import type { ModelClient } from "../ai/provider";
@@ -144,7 +145,7 @@ export function mergeLoadedTools(
 export { isLoadSkillLoaded };
 
 export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoopResult> {
-  const totalTimeoutMs = params.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS;
+  const abortSignal = params.abortSignal ?? params.ctx.abortSignal;
   const perCallTimeoutMs = params.perCallTimeoutMs ?? DEFAULT_PER_CALL_TIMEOUT_MS;
 
   const state = {
@@ -160,8 +161,9 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
     const baseMaxIterations = params.maxIterations ?? DEFAULT_MAX_ITERATIONS;
     const baseTotalTimeoutMs = params.totalTimeoutMs ?? DEFAULT_TOTAL_TIMEOUT_MS;
     const events = params.ctx.events;
-    // codex X11: prefer explicit param, fall back to ctx (SSE route may set either)
-    const abortSignal = params.abortSignal ?? params.ctx.abortSignal;
+    // Writes are serial. Reuse a reply only within this turn, including when
+    // a handler threw after possibly committing. Never replay approval events.
+    const writes: { name: string; input: unknown; result: Anthropic.ToolResultBlockParam }[] = [];
     const messages = [...params.initialMessages];
 
     // lazyMode is caller-gated: pulse.ts only injects ctx.skillRegistry when PACE_LOAD_SKILL_ENABLED=true.
@@ -205,7 +207,7 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
     const computeDuration = () => Date.now() - state.startedAt;
 
     const buildTimeoutResult = (): RunToolLoopResult => ({
-      finalText: `I took too long to finish this request. Here's what I got done before the timeout: ${summarizePartial(state.toolCallsExecuted)}.`,
+      finalText: partialReply(state.toolCallsExecuted, abortSignal?.aborted, events?.shouldAbortForRetryStorm()),
       toolCallsExecuted: state.toolCallsExecuted,
       inputTokens: state.inputTokens,
       outputTokens: state.outputTokens,
@@ -217,6 +219,7 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
       loadedSkills: lazy.loadedSkills,
     });
 
+    if (abortBudgetExhausted()) return buildTimeoutResult();
     const initialToolsForCall = currentToolSchemas();
     let response = await callWithAbort(
       params.client,
@@ -297,6 +300,15 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
         if (violations.length > 0) {
           return reject(`Input for "${tu.name}" did not match its schema: ${violations.join("; ")}. Fix the input and call the tool again.`);
         }
+        const write = tool.parallelSafe === false && !META_NAMES.has(tu.name);
+        if (write) {
+          const prior = writes.find(w => w.name === tu.name && isDeepStrictEqual(w.input, tu.input));
+          if (prior) {
+            results[idx] = { ...prior.result, tool_use_id: tu.id };
+            events?.onToolCompleted({ name: tu.name, toolUseId: tu.id, durationMs: 0, ok: !prior.result.is_error });
+            return;
+          }
+        }
         try {
           const output = await tool.handler(tu.input, params.ctx);
           const durationMs = Date.now() - startedAt;
@@ -353,6 +365,7 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
           results[idx] = { type: "tool_result" as const, tool_use_id: tu.id, content: JSON.stringify({ error: errMsg }), is_error: true };
           events?.onToolCompleted({ name: tu.name, toolUseId: tu.id, durationMs, ok: false });
         }
+        if (write) writes.push({ name: tu.name, input: tu.input, result: results[idx] });
       };
 
       // Sort indices into tiers
@@ -367,12 +380,15 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
 
       // META: synchronous, in submission order
       for (const i of metaIdxs) {
+        if (abortBudgetExhausted()) return buildTimeoutResult();
         await runOne(toolEntries[i], i);
       }
       // PARALLEL: concurrent
+      if (abortBudgetExhausted()) return buildTimeoutResult();
       await Promise.all(parallelIdxs.map((i) => runOne(toolEntries[i], i)));
       // SEQUENTIAL: in submission order
       for (const i of sequentialIdxs) {
+        if (abortBudgetExhausted()) return buildTimeoutResult();
         await runOne(toolEntries[i], i);
       }
 
@@ -407,7 +423,7 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
     const lastStep = decideNextStep(response);
     const lastText = lastStep.done
       ? lastStep.text
-      : "I hit my tool-call limit while working on this. Here's what I found so far — you can ask me to continue or narrow the request.";
+      : `I hit my tool-call limit. ${summarizePartial(state.toolCallsExecuted)}`;
 
     return {
       finalText: lastText,
@@ -416,7 +432,7 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
       outputTokens: state.outputTokens,
       iterations: state.iterations,
       stopReason: state.lastStopReason,
-      hitIterationCap: true,
+      hitIterationCap: !lastStep.done,
       timedOut: false,
       warning: lastStep.done ? lastStep.warning : undefined,  // D1: pass through if final response had warning
       totalDurationMs: computeDuration(),
@@ -435,17 +451,20 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
     return await runCore();
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
-    const isTimeout = errMsg.includes("timeout") || errMsg.includes("timed out");
+    const aborted = abortSignal?.aborted;
+    const isTimeout = !aborted && /timeout|timed out/i.test(errMsg);
 
     return {
-      finalText: isTimeout
-        ? `I took too long to finish this request. Here's what I got done before the timeout: ${summarizePartial(state.toolCallsExecuted)}. Try asking me to continue or narrow the request.`
-        : `I hit an error mid-request: ${errMsg}. Here's what I got done: ${summarizePartial(state.toolCallsExecuted)}.`,
+      finalText: aborted || isTimeout
+        ? partialReply(state.toolCallsExecuted, aborted)
+        : errMsg.startsWith("openai-compat: unparseable tool arguments")
+          ? `The model returned an error with unparseable tool arguments. ${summarizePartial(state.toolCallsExecuted)}`
+          : `An error stopped this request. ${summarizePartial(state.toolCallsExecuted)}`,
       toolCallsExecuted: state.toolCallsExecuted,
       inputTokens: state.inputTokens,
       outputTokens: state.outputTokens,
       iterations: state.iterations,
-      stopReason: isTimeout ? "timeout" : "api_error",
+      stopReason: aborted ? "aborted" : isTimeout ? "timeout" : "api_error",
       hitIterationCap: false,
       timedOut: isTimeout,
       totalDurationMs: Date.now() - state.startedAt,
@@ -454,27 +473,26 @@ export async function runToolLoop(params: RunToolLoopParams): Promise<RunToolLoo
   }
 }
 
-function summarizePartial(calls: ToolCallRecord[]): string {
-  if (calls.length === 0) return "(nothing yet)";
-  const successful = calls.filter((c) => !c.error).map((c) => c.name);
-  const failed = calls.filter((c) => c.error).map((c) => c.name);
-  const parts: string[] = [];
-  if (successful.length > 0) parts.push(`completed ${successful.join(", ")}`);
-  if (failed.length > 0) parts.push(`failed ${failed.join(", ")}`);
-  return parts.join("; ");
+function partialReply(calls: ToolCallRecord[], aborted = false, retry = false): string {
+  const reason = aborted ? "I stopped as requested." : retry ? "I stopped after repeated attempts." : "I took too long to finish this request.";
+  return `${reason} ${summarizePartial(calls)}`;
 }
 
-// Wall-clock total-timeout wrapper: races the loop's runCore against a setTimeout.
-// Used only for the OUTER total timeout where abandoning the runCore tree is intended.
-// For per-call API timeouts, use callWithAbort (D8) — it actually cancels the in-flight fetch.
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label} (${ms}ms)`)), ms);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timer) clearTimeout(timer);
-  });
+function summarizePartial(calls: ToolCallRecord[]): string {
+  if (!calls.length) return "I didn't run any tools.";
+  const pending: string[] = [], uncertain: string[] = [], returned: string[] = [];
+  for (const call of calls) {
+    const name = call.name.replaceAll("_", " ");
+    const output = call.output as { status?: string; ok?: boolean } | null;
+    if (isProposedSentinel(output)) pending.push(name);
+    else if (call.error || !output || output.ok === false || (output.status && output.status !== "ok")) uncertain.push(name);
+    else returned.push(name);
+  }
+  return [
+    returned.length && `I received results for ${returned.join(", ")}.`,
+    pending.length && `Waiting for approval on ${pending.join(", ")}.`,
+    uncertain.length && `I couldn't confirm the outcome of ${uncertain.join(", ")}. Check before retrying.`,
+  ].filter(Boolean).join(" ");
 }
 
 // D8 (2026-05-08): per-call timeout via AbortController. Anthropic SDK 0.72.1

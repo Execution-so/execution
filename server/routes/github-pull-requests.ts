@@ -26,6 +26,7 @@ import {
   syncPullRequests,
 } from "../lib/integrations/github-app/pull-requests";
 import { createSharedReport, listSharedReports, revokeSharedReport } from "../lib/shared-report";
+import { TRIAL_ENDED_MESSAGE } from "../lib/billing/trial-manager";
 import { SHARE_MAX_LIVE } from "@shared/shared-report";
 import { createAuditLog, getGithubInstallationByWorkspace } from "../storage";
 
@@ -112,6 +113,9 @@ router.post(
         });
       }
       const outcome = await suggestKeyResults(workspaceId, req.user!.id);
+      if (outcome.status === "locked") {
+        return res.status(402).json({ success: false, code: "TRIAL_ENDED", error: TRIAL_ENDED_MESSAGE });
+      }
       if (outcome.status === "budget") {
         return res.status(429).json({ success: false, error: "AI token limit reached" });
       }

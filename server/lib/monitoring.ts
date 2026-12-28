@@ -1,3 +1,4 @@
+import { isWorkspaceLocked } from "./billing/trial-manager";
 import {
   getWorkspacePlans,
   getPlanObjectives,
@@ -28,7 +29,8 @@ export async function runProactiveMonitoring(workspaceId: string): Promise<void>
   // Order matters per eng review fix 1.5: workspace gate first, then per-user
   // pref gates (which live downstream in sendAlertEmailIfRealtime).
   const workspace = await getWorkspace(workspaceId);
-  if (!workspace || !workspace.paceEnabled) return;
+  // A locked workspace (trial ended unpaid) gets no insights and no Slack forward.
+  if (!workspace || !workspace.paceEnabled || isWorkspaceLocked(workspace)) return;
 
   const plans = await getWorkspacePlans(workspaceId);
   const now = new Date();

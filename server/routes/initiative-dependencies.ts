@@ -79,7 +79,7 @@ router.post(
     }
 
     try {
-      const dep = await createInitiativeDependency(workspaceId, fromInitiativeId, initiativeId);
+      const dep = await createInitiativeDependency(workspaceId, fromInitiativeId, initiativeId, req.user!.id);
       return res.json({ success: true, data: dep });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Failed to create dependency";
@@ -121,7 +121,7 @@ router.delete(
     }
 
     try {
-      await deleteInitiativeDependency(depId, workspaceId);
+      await deleteInitiativeDependency(depId, workspaceId, req.user!.id);
       return res.json({ success: true });
     } catch (error) {
       console.error("DELETE initiative dependency error:", error);

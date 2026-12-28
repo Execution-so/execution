@@ -2,6 +2,11 @@ import { describe, it, expect } from "vitest";
 import { buildApiLogLine, redactAndCap } from "./redact";
 
 describe("buildApiLogLine", () => {
+  it("omits private filters, planning notes and share previews", () => {
+    for (const path of ["/api/workspaces/w/roadmaps/me/views", "/api/workspaces/w/roadmaps/workspace/planning", "/api/workspaces/w/roadmaps/id/share/preview", "/api/shared-roadmaps/read"]) {
+      expect(buildApiLogLine("GET",path,200,4,{data:{search:"Acquisition"}})).toBe("GET "+path+" 200 in 4ms");
+    }
+  });
   it("redacts access and refresh tokens from a logged auth response", () => {
     const line = buildApiLogLine("POST", "/api/auth/login", 200, 12, {
       accessToken: "eyJhbGciOiJIUzI1NiJ9.REAL_JWT.sig",
@@ -36,6 +41,23 @@ describe("buildApiLogLine", () => {
 
     expect(line).not.toContain("LIVE_INVITE");
     expect(line).not.toContain("LIVE_STATE");
+  });
+
+  // fails_when=a Stripe checkout or billing portal link lands in the log, where
+  // anyone who reads it can change the card or cancel the plan (D11)
+  it("redacts Stripe checkout and portal links", () => {
+    const checkout = buildApiLogLine("POST", "/api/workspaces/w1/billing/subscribe", 200, 8, {
+      success: true,
+      data: { checkoutUrl: "https://checkout.stripe.com/c/pay/LIVE_CHECKOUT" },
+    });
+    const portal = buildApiLogLine("POST", "/api/workspaces/w1/billing/portal", 200, 8, {
+      success: true,
+      data: { portalUrl: "https://billing.stripe.com/p/session/LIVE_PORTAL" },
+    });
+
+    expect(checkout).not.toContain("LIVE_CHECKOUT");
+    expect(portal).not.toContain("LIVE_PORTAL");
+    expect(checkout).toContain("[redacted]");
   });
 
   it("keeps the request prefix format", () => {

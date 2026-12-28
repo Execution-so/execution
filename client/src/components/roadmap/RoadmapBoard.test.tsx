@@ -425,6 +425,22 @@ describe("RoadmapBoard kanban moves", () => {
 describe("RoadmapBoard now next later moves", () => {
   const NOW_CARD = makeInit({ startDate: "2026-10-01", endDate: "2026-10-11" });
 
+  it("previews date changes on drag and lets the editor cancel or confirm", async () => {
+    const { user } = setup([NOW_CARD], { viewType: "now_next_later" });
+    const drag = () => {
+      const dt = dataTransfer();
+      fireEvent.dragStart(cardIn("now", "Launch billing"), { dataTransfer: dt });
+      fireEvent.drop(column("next"), { dataTransfer: dt });
+    };
+    drag();
+    expect(await screen.findByRole("dialog")).toHaveTextContent("2026-11-26");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(patches).toEqual([]);
+    drag();
+    await user.click(screen.getByRole("button", { name: "Reschedule" }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+  });
+
   it("Move to Next on now next later sends the smallest move", async () => {
     const { user } = setup([NOW_CARD], { viewType: "now_next_later" });
     await moveVia(user, "Launch billing", /^Next/);

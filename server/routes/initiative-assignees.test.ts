@@ -55,7 +55,7 @@ vi.mock("../middleware/auth", () => ({
 // Assignees CRUD helpers mock
 // ---------------------------------------------------------------------------
 vi.mock("../lib/initiatives/assignees", () => ({
-  addInitiativeAssignees: vi.fn().mockResolvedValue(undefined),
+  addInitiativeAssignees: vi.fn(async (_id: string, userIds: string[]) => userIds),
   removeInitiativeAssignees: vi.fn().mockResolvedValue(undefined),
   getInitiativeAssignees: vi.fn().mockResolvedValue([]),
 }));

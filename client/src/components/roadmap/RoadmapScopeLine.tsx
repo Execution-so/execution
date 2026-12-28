@@ -12,6 +12,7 @@ export type RoadmapScopeLineProps = {
   teamName: string | null;
   config: RoadmapConfig;
   removed: RemovedFilterIds;
+  totalCount?: number;
   visibleCount: number;
   hiddenInactiveCount: number;
   /** Editors only: no handler, no X on the removed chips. */
@@ -41,6 +42,7 @@ export function RoadmapScopeLine({
   teamName,
   config,
   removed,
+  totalCount,
   visibleCount,
   hiddenInactiveCount,
   onRemoveId,
@@ -57,7 +59,7 @@ export function RoadmapScopeLine({
     teamIds && copy.teams(teamIds.length),
     ownerIds && copy.owners(ownerIds.length),
     planIds && copy.plans(planIds.length),
-    copy.initiatives(visibleCount),
+    totalCount && totalCount > visibleCount ? `${visibleCount} of ${totalCount} initiatives shown` : copy.initiatives(visibleCount),
     hiddenInactiveCount > 0 && copy.inactiveHidden(hiddenInactiveCount),
     hiddenFinishedCount > 0 && roadmapCopy.board.hiddenFinished(hiddenFinishedCount),
   ].filter((p): p is string => Boolean(p));

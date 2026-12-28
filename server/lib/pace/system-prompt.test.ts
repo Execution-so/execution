@@ -61,7 +61,7 @@ const baseBudget: BudgetCheckSnapshot = {
 
 const baseUser = { fullName: "Test User", jobTitle: "Engineer" };
 
-function build(overrides: Partial<AssembleSystemPromptArgs> = {}): string {
+function build(overrides: Partial<AssembleSystemPromptArgs> = {}, question?: string): string {
   return assembleSystemPrompt({
     workspaceContext: baseContext,
     integrations: [],
@@ -71,8 +71,50 @@ function build(overrides: Partial<AssembleSystemPromptArgs> = {}): string {
     pageContext: null,
     roomContext: null,
     ...overrides,
-  });
+  }, { streamMode: false, question });
 }
+
+it("checks a bare key in the built-in tracker and asks before acting on conflicting matches", () => {
+  expect(build()).toContain("call list_tasks with key alone");
+  expect(build()).toContain("name both sources and titles and ask which one");
+  expect(build()).toContain("use the tracker the user specifies");
+});
+
+it("requires connected issue reads even after a built-in match, with skill loading only when available", () => {
+  const integrations = ["linear", "jira"].map(integrationType => ({ integrationType, status: "active" }));
+  const question = "Who is working on eng-99?";
+  const direct = build({ integrations }, question);
+  expect(direct).toContain("even after the first match");
+  expect(direct).toContain("Linear is connected. Use search_linear_issues");
+  expect(direct).not.toContain("I tried to check Linear but it isn't connected");
+  expect(direct).toContain("try its read tool before reporting a connection problem");
+  expect(direct).toContain("Jira is connected. Use search_jira_issues");
+  expect(direct).toContain('list_tasks({"key":"ENG-99"})');
+  expect(direct).toContain('search_linear_issues({"query":"ENG-99"})');
+  expect(direct).toContain('search_jira_issues({"jql":"key = ENG-99"})');
+  expect(direct).not.toContain("Load the connected search tools");
+  expect(direct).not.toContain(question);
+  const lazy = build({ integrations, skillRegistry: STATIC_SKILLS.filter(s => s.name === "linear") }, question);
+  expect(lazy).toContain('load_skill({"skills":["linear"]})');
+  expect(lazy).not.toContain("key = ENG-99");
+  expect(lazy).not.toContain("Jira is connected.");
+  const other = build({ integrations: [
+    { ...integrations[0], substrate: "composio" },
+    { ...integrations[1], status: "inactive" },
+  ] }, question);
+  expect(other).not.toContain("Linear is connected.");
+  expect(other).not.toContain("Jira is connected.");
+  expect(other).not.toContain("ENG-99");
+});
+
+it.each([
+  "Who owns ENG-99 in Linear?", "Show me the built-in task ENG-99", "Only check ENG-99 here",
+  "Who owns ENG-99 and OPS-1?", "Look up https://example.org/ENG-99", "Status of ENG-2147483648",
+  "Draft a release note about ENG-99", "Don't look up ENG-99", "Find ENG-00",
+])("keeps the lookup hint out of other turns (%s)", question => {
+  const args = { integrations: [{ integrationType: "linear", status: "active" }] };
+  expect(build(args, question)).toBe(build(args));
+});
 
 describe("assembleSystemPrompt — memory injection (F1a, 2026-09-13)", () => {
   it("renders WHAT PACE REMEMBERS with the context-not-evidence guard when memoryContext is set", () => {

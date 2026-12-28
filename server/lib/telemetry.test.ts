@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from "vitest
 vi.mock("./dashboard/__mocks__/db-stub", () => import("../../server/db"));
 
 import { randomUUID } from "crypto";
-import { eq, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "../../server/db";
 import { PACE_SYSTEM_USER_ID, seedPaceSystemUser } from "../scripts/seed-pace-system-user";
 import { BRAND } from "@shared/brand";
@@ -196,7 +196,7 @@ describe("buildTelemetryPing, against the database", () => {
   // fails_when=every install reports one user more than it has
   it("does not count Pace's own system user as a user", async () => {
     await seedPaceSystemUser();
-    const people = () => db.$count(users, ne(users.id, PACE_SYSTEM_USER_ID));
+    const people = () => db.$count(users, and(ne(users.id, PACE_SYSTEM_USER_ID), eq(users.kind, "person")));
     // Other suites add and remove users in this database, so only a quiet
     // window gives an exact number. Five tries to find one.
     let exact = false;

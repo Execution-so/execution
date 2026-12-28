@@ -60,6 +60,15 @@ export async function sendEmail(
   html: string | Promise<string>,
   options?: SendEmailOptions,
 ): Promise<{ id: string } | null> {
+  // An agent member's address ends in .invalid (decision 0015): nobody reads it.
+  const recipients = (Array.isArray(to) ? to : [to]).filter((r) => !r.trim().toLowerCase().endsWith(".invalid"));
+  if (recipients.length === 0) {
+    void Promise.resolve(html).catch(() => {});
+    console.log(`[email] Not sent, an agent member has no inbox: "${subject}"`);
+    return null;
+  }
+  to = Array.isArray(to) ? recipients : recipients[0];
+
   if (!transport) {
     // The body is never awaited on this path; without this a failed render
     // would be an unhandled rejection, which ends the process.

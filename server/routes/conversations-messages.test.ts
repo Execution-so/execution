@@ -156,6 +156,8 @@ vi.mock("../middleware/require-pace-enabled", () => ({
 
 vi.mock("../middleware/rate-limit", () => ({
   streamTokenLimiter: (_req: any, _res: any, next: any) => next(),
+  onboardingLimiter: (_req: any, _res: any, next: any) => next(),
+  preWorkspaceOnboardingLimiter: (_req: any, _res: any, next: any) => next(),
   paceLimiter: (_req: any, _res: any, next: any) => next(),
   aiRateLimiter: (_req: any, _res: any, next: any) => next(),
   globalRateLimiter: (_req: any, _res: any, next: any) => next(),

@@ -55,7 +55,7 @@ beforeEach(() => {
 /** A fresh workspace with one team keyed ENG, so keys never clash across tests. */
 async function setup(): Promise<{ ws: string; teamId: string }> {
   const ws = randomUUID();
-  await db.insert(workspaces).values({ id: ws, name: `ws-${ws.slice(0, 8)}`, slug: `ws-${ws.slice(0, 8)}` });
+  await db.insert(workspaces).values({ id: ws, name: `ws-${ws.slice(0, 8)}`, slug: `ws-${ws.slice(0, 8)}`, subscriptionTier: "pro", plan: "pro" });
   await db.insert(workspaceMembers).values({ workspaceId: ws, userId: fx.userId, role: "editor" });
   extraWorkspaces.push(ws);
   const teamId = randomUUID();
@@ -242,6 +242,23 @@ describe("webhook and sync", () => {
 
   const storedRow = async (ws: string) =>
     (await db.select().from(githubPullRequests).where(eq(githubPullRequests.workspaceId, ws)))[0];
+
+  it("pauses inbound work during a Cloud lock and keeps self-host sync available", async () => {
+    const { ws, teamId } = await setup();
+    const inst = await connect(ws);
+    const task = await createTaskInWorkspace(ws, fx.userId, { teamId, title: "T" });
+    await db.update(workspaces).set({ subscriptionTier: "free" }).where(eq(workspaces.id, ws));
+    try {
+      vi.stubEnv("SELF_HOSTED", "false");
+      await handlePullRequest(event(inst, "opened", false));
+      expect(await storedRow(ws)).toBeUndefined();
+      vi.stubEnv("SELF_HOSTED", "true");
+      await handlePullRequest(event(inst, "opened", false));
+      expect((await storedRow(ws)).taskId).toBe(task.id);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it("webhook stores the row and links the task", async () => {
     const { ws, teamId } = await setup();

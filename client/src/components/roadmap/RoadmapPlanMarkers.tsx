@@ -15,6 +15,7 @@ export function RoadmapPlanMarkers({
   totalColumnsWidth,
   setLocation,
 }: RoadmapPlanMarkersProps) {
+  const target = (id:string) => id.startsWith("milestone-")?"/roadmap/planning":`/plans/${id}`;
   if (planMarkers.length === 0) return null;
 
   return (
@@ -33,12 +34,13 @@ export function RoadmapPlanMarkers({
               <TooltipTrigger asChild>
                 <div
                   role="button"
+                  aria-label={marker.plans[0].name + " · " + formatTooltipDate(marker.date)}
                   tabIndex={0}
-                  onClick={() => setLocation(`/plans/${marker.plans[0].id}`)}
+                  onClick={() => setLocation(target(marker.plans[0].id))}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setLocation(`/plans/${marker.plans[0].id}`);
+                      setLocation(target(marker.plans[0].id));
                     }
                   }}
                   className="absolute top-0 h-full flex flex-col items-center cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
@@ -70,7 +72,7 @@ export function RoadmapPlanMarkers({
               </TooltipTrigger>
               <TooltipContent side="bottom" className="text-xs">
                 <div className="font-medium">{marker.plans[0].name}</div>
-                <div className="text-muted-foreground">ends {formatTooltipDate(marker.date)}</div>
+                <div className="text-muted-foreground">{marker.plans[0].id.startsWith("milestone-")?"Milestone":"ends"} {formatTooltipDate(marker.date)}</div>
               </TooltipContent>
             </Tooltip>
           ) : (
@@ -123,7 +125,7 @@ export function RoadmapPlanMarkers({
                       whiteSpace: "nowrap",
                     }}
                   >
-                    {marker.plans.length} plans · {formatMarkerDate(marker.date)}
+                    {marker.plans.length} {marker.plans.some(p=>p.id.startsWith("milestone-"))?"markers":"plans"} · {formatMarkerDate(marker.date)}
                   </div>
                 </div>
               </PopoverTrigger>
@@ -137,12 +139,12 @@ export function RoadmapPlanMarkers({
                     padding: "4px 8px",
                   }}
                 >
-                  Plans ending {formatTooltipDate(marker.date)}
+                  {marker.plans.some(p=>p.id.startsWith("milestone-"))?"Markers on":"Plans ending"} {formatTooltipDate(marker.date)}
                 </div>
                 {marker.plans.map((p) => (
                   <button
                     key={p.id}
-                    onClick={() => setLocation(`/plans/${p.id}`)}
+                    onClick={() => setLocation(target(p.id))}
                     className="w-full text-left px-2 py-1.5 rounded text-sm text-foreground hover:bg-muted"
                   >
                     {p.name}

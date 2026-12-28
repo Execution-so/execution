@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import posthog from "posthog-js";
+import { toast } from "sonner";
 import { Link, useLocation, useSearch } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { momentumCopy } from "@/lib/copy/momentum";
-import { memoryDiscussPrefill, WhereWereWe } from "@/edition";
+import { memoryDiscussPrefill, useWorkspaceLocked, WhereWereWe } from "@/edition";
 import { WHERE_WERE_WE_AFTER_MS } from "@shared/pace-memory";
 import { TopbarSlot } from "@/components/shell/TopbarSlot";
 import { useAuth } from "@/context/AuthContext";
@@ -80,6 +81,9 @@ function PaceChatInner() {
   const deleteConversationMut = useDeleteConversation();
   const renameConversation = useRenameConversation();
   const paceEnabled = usePaceEnabled();
+  // Trial ended unpaid: history stays readable, nothing new is asked (decision 0016).
+  const locked = useWorkspaceLocked();
+  const canAsk = paceEnabled && !locked;
 
   // SOURCES LIVE stamp: reuses the same workspace-integrations query every
   // other screen already fetches through, no new endpoint.
@@ -244,8 +248,8 @@ function PaceChatInner() {
       setActiveConversationId(conv.id);
       setMobileSidebarOpen(false);
       loadHistory(conv.id);
-    } catch (err) {
-      console.error("Failed to create conversation:", err);
+    } catch {
+      toast.error("Pace couldn’t start a conversation. Try again.");
     }
   };
 
@@ -306,7 +310,7 @@ function PaceChatInner() {
   // One send path for the composer and the suggestion chips (F4 PR B). The
   // hook ignores a second call while a turn runs.
   const sendText = async (content: string) => {
-    if (!content || !currentWorkspace) return;
+    if (!content || !currentWorkspace || !canAsk || isWorkflowStreaming || createConversation.isPending) return false;
     const pageCtx = getPageContext(location, search);
 
     if (!activeConversationId) {
@@ -322,10 +326,11 @@ function PaceChatInner() {
           workspaceId: currentWorkspace.id,
           pageContext: pageCtx,
         });
-      } catch (err) {
-        console.error("Failed to create conversation:", err);
+      } catch {
+        toast.error("Pace couldn’t start a conversation. Your message wasn’t sent.");
+        return false;
       }
-      return;
+      return true;
     }
 
     appendOptimisticUserMessage(content);
@@ -336,6 +341,7 @@ function PaceChatInner() {
       workspaceId: currentWorkspace.id,
       pageContext: pageCtx,
     });
+    return true;
   };
 
   // While New conversation is still being created, activeConversationId is the old one (or
@@ -346,19 +352,20 @@ function PaceChatInner() {
     e?.preventDefault();
     const content = inputValue.trim();
     if (!content || creatingConversation) return;
-    setInputValue("");
-    await sendText(content);
+    // A failed first request must leave the draft available. Keep edits made
+    // while the conversation was being created, even on success.
+    if (await sendText(content)) setInputValue(current => current === inputValue ? "" : current);
   };
 
   const handleSuggestionClick = (query: string) => {
-    if (isWorkflowStreaming || creatingConversation) return;
+    if (isWorkflowStreaming || creatingConversation || locked) return;
     void sendText(query);
   };
 
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      if (paceEnabled) handleSendMessage();
+      if (canAsk) handleSendMessage();
     }
   };
 
@@ -651,7 +658,7 @@ function PaceChatInner() {
               key={index}
               type="button"
               onClick={() => handleSuggestionClick(suggestion.query)}
-              disabled={isWorkflowStreaming}
+              disabled={isWorkflowStreaming || locked}
               className="stamp stamp-quiet"
               style={{ cursor: isWorkflowStreaming ? "not-allowed" : "pointer" }}
             >
@@ -663,13 +670,18 @@ function PaceChatInner() {
         {/* Composer */}
         <div className="p-3 md:p-4 shrink-0 border-t border-(--rule) bg-(--surface)">
           <form
-            onSubmit={paceEnabled ? handleSendMessage : (e) => e.preventDefault()}
+            onSubmit={canAsk ? handleSendMessage : (e) => e.preventDefault()}
             className="max-w-3xl mx-auto"
           >
             <div className="field">
               <label className="label" htmlFor="pace-input">
                 Ask Pace
               </label>
+              {locked && (
+                <p className="text-(length:--step-0) text-(--ink-2)" data-testid="pace-composer-locked" style={{ marginBottom: 8 }}>
+                  Pace is off while this workspace's trial has ended. Your conversations stay readable.
+                </p>
+              )}
               <div className="relative">
                 <textarea
                   id="pace-input"
@@ -680,18 +692,20 @@ function PaceChatInner() {
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={handleComposerKeyDown}
                   placeholder={
-                    !paceEnabled
+                    locked
+                      ? "Pace is off until a plan is picked"
+                      : !paceEnabled
                       ? "Pace is disabled"
                       : isWorkflowStreaming
                         ? "Pace is working…"
                         : "Ask Pace about the quarter"
                   }
-                  disabled={isWorkflowStreaming || !paceEnabled}
+                  disabled={isWorkflowStreaming || !canAsk}
                   aria-busy={isWorkflowStreaming}
                 />
                 <button
                   type="submit"
-                  disabled={!inputValue.trim() || isWorkflowStreaming || !paceEnabled || creatingConversation}
+                  disabled={!inputValue.trim() || isWorkflowStreaming || !canAsk || creatingConversation}
                   aria-label="Send"
                   className="btn btn-ink absolute"
                   style={{ right: 8, bottom: 8, padding: "8px 10px" }}

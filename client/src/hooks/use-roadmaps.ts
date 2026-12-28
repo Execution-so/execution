@@ -88,8 +88,8 @@ export const useDeleteRoadmap = () =>
   });
 
 /** PATCH config is a full replacement, so always send the whole config. useRoadmapAutosave is the only caller. */
-export async function patchRoadmapConfig(workspaceId: string, id: string, config: RoadmapConfig) {
-  return data<SavedRoadmap>(await apiRequest("PATCH", `${base(workspaceId)}/${id}`, { config }));
+export async function patchRoadmapConfig(workspaceId: string, id: string, config: RoadmapConfig, revision: number) {
+  return data<SavedRoadmap>(await apiRequest("PATCH", `${base(workspaceId)}/${id}`, { config, revision }));
 }
 
 /**

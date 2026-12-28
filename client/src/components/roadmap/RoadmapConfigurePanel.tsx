@@ -27,7 +27,7 @@ export type RoadmapConfigurePanelProps = {
   open: boolean;
   onClose: () => void;
   config: RoadmapConfig;
-  /** The autosave hook's setConfig: every control sends a whole config (R8). */
+  pendingActions?: React.ReactNode;
   onChange: (next: RoadmapConfig) => void;
   status: AutosaveStatus;
   onRetry: () => void;
@@ -174,7 +174,7 @@ function FilterField({ k, options, config, onChange, removed, canEdit, viewType 
   );
 }
 
-function PanelBody({ config, onChange, status, onRetry, canEdit, teams, members, plans, lanes, undated, removed, viewType }: RoadmapConfigurePanelProps) {
+function PanelBody({ pendingActions, config, onChange, status, onRetry, canEdit, teams, members, plans, lanes, undated, removed, viewType }: RoadmapConfigurePanelProps) {
   const timeline = viewType === "timeline";
   const set = (patch: Partial<RoadmapConfig>) => onChange({ ...config, ...patch });
   const groupId = useId();
@@ -191,6 +191,7 @@ function PanelBody({ config, onChange, status, onRetry, canEdit, teams, members,
   };
   return (
     <>
+      {pendingActions}
       {!canEdit && <p className={`mt-2 ${PANEL_TEXT}`}>{copy.viewer}</p>}
       {timeline && (
         <fieldset disabled={!canEdit} className="min-w-0">

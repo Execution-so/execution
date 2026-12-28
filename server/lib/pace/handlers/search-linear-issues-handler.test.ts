@@ -27,6 +27,105 @@ describe("searchLinearIssues", () => {
 
   afterEach(() => fetchSpy.mockRestore());
 
+  describe("explicit issue lists", () => {
+    beforeEach(() => {
+      vi.mocked(storage.getIntegrationByType).mockResolvedValue({ status: "active" } as any);
+    });
+
+    function reply(ids: string[], hasNextPage = false) {
+      const nodes = ids.map(identifier => ({ id: identifier, identifier, title: identifier }));
+      fetchSpy.mockResolvedValueOnce(Response.json({
+        data: { issues: { nodes, pageInfo: { hasNextPage } } },
+      }));
+    }
+
+    it("looks up all three WEB issues in one request and keeps the requested order", async () => {
+      reply(["WEB-3", "WEB-2", "WEB-1"]);
+      const result = await searchLinearIssues({
+        query: "WEB-1 WEB-2 WEB-3", filter: { teamId: "t", state: "started" },
+      }, baseCtx);
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(result.data.map(row => row.identifier)).toEqual(["WEB-1", "WEB-2", "WEB-3"]);
+      expect(result.truncation).toBeUndefined();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const { query, variables } = JSON.parse(fetchSpy.mock.calls[0][1].body);
+      expect(query).toContain("issues(");
+      expect(query).toContain("hasNextPage");
+      expect(variables).not.toHaveProperty("term");
+      expect(variables.filter.and).toContainEqual({
+        team: { id: { eq: "t" } }, state: { type: { eq: "started" } },
+      });
+    });
+
+    it("pairs each team with its own numbers, deduplicates and reports only exact matches", async () => {
+      reply(["WEB-10", "OPS-2", "WEB-1"]);
+      const result = await searchLinearIssues({ query: "web-1, OPS-2, WEB-1 and WEB-4" }, baseCtx);
+      expect(result).toMatchObject({
+        status: "ok", data: [{ identifier: "WEB-1" }, { identifier: "OPS-2" }],
+        unmatchedIdentifiers: ["WEB-4"],
+      });
+      const { variables } = JSON.parse(fetchSpy.mock.calls[0][1].body);
+      expect(variables.filter.or).toEqual([
+        { team: { key: { eq: "WEB" } }, number: { in: [1, 4] } },
+        { team: { key: { eq: "OPS" } }, number: { in: [2] } },
+      ]);
+    });
+
+    it("distinguishes an output limit from an identifier that did not match", async () => {
+      reply(["WEB-2", "WEB-1"]);
+      const result = await searchLinearIssues({ query: "WEB-1,WEB-2", limit: 1 }, baseCtx);
+      expect(result).toMatchObject({ status: "ok", data: [{ identifier: "WEB-1" }], truncation: { returned: 1 } });
+      expect(result).not.toHaveProperty("unmatchedIdentifiers");
+    });
+
+    it("returns a full explicit batch even when it exceeds the default text search limit", async () => {
+      const ids = Array.from({ length: 50 }, (_, i) => `T-${i + 1}`);
+      reply(ids);
+      const result = await searchLinearIssues({ query: ids.join(" ") }, baseCtx);
+      expect(result.status).toBe("ok");
+      if (result.status !== "ok") return;
+      expect(result.data.map(row => row.identifier)).toEqual(ids);
+      expect(result.truncation).toBeUndefined();
+    });
+
+    it("does not claim a missing issue when Linear returns an incomplete page", async () => {
+      reply(["WEB-1"], true);
+      const result = await searchLinearIssues({ query: "WEB-1 WEB-2" }, baseCtx);
+      expect(result).toMatchObject({ status: "ok", truncation: { returned: 1 } });
+      expect(result).not.toHaveProperty("unmatchedIdentifiers");
+    });
+
+    it("fails closed on an incomplete GraphQL response", async () => {
+      fetchSpy.mockResolvedValueOnce(Response.json({ data: { issues: null } }));
+      expect(await searchLinearIssues({ query: "WEB-1 WEB-2" }, baseCtx)).toMatchObject({ status: "unavailable" });
+    });
+
+    it("keeps rate limits distinct from no matching identifiers", async () => {
+      fetchSpy.mockResolvedValueOnce(Response.json({
+        data: { issues: { nodes: [] } },
+        errors: [{ message: "Too many requests", extensions: { code: "RATELIMITED" } }],
+      }));
+      expect(await searchLinearIssues({ query: "WEB-1 WEB-2" }, baseCtx)).toMatchObject({
+        status: "unavailable", reason: expect.stringContaining("Too many requests"),
+      });
+    });
+
+    it("bounds the batch without silently dropping keys or sending a fuzzy query", async () => {
+      const query = Array.from({ length: 51 }, (_, i) => `T-${i + 1}`).join(" ");
+      expect(await searchLinearIssues({ query }, baseCtx)).toMatchObject({
+        status: "unavailable", reason: expect.stringContaining("50"),
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it.each(["WEB-1", "compare WEB-1 and WEB-2", "WEB-1 WEB-2 signup"])("preserves ordinary search for %s", async query => {
+      fetchSpy.mockResolvedValueOnce(Response.json({ data: { searchIssues: { nodes: [] } } }));
+      await searchLinearIssues({ query }, baseCtx);
+      expect(JSON.parse(fetchSpy.mock.calls[0][1].body).variables.term).toBe(query);
+    });
+  });
+
   it("returns unavailable when integration is not connected", async () => {
     (storage.getIntegrationByType as any).mockResolvedValue(null);
     const result = await searchLinearIssues({}, baseCtx as any);

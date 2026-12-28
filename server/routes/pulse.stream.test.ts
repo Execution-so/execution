@@ -34,6 +34,8 @@ vi.mock("../middleware/require-pace-enabled", () => ({
 
 vi.mock("../middleware/rate-limit", () => ({
   streamTokenLimiter: (_req: any, _res: any, next: any) => next(),
+  onboardingLimiter: (_req: any, _res: any, next: any) => next(),
+  preWorkspaceOnboardingLimiter: (_req: any, _res: any, next: any) => next(),
   aiRateLimiter: (_req: any, _res: any, next: any) => next(),
   globalRateLimiter: (_req: any, _res: any, next: any) => next(),
 }));
@@ -52,6 +54,13 @@ vi.mock("../storage", async () => {
     getIntegrationCatalogRow: vi.fn(),
   };
 });
+
+// The trial end lock read: open unless a test says otherwise (no DB read from this suite).
+const lockRead = vi.hoisted(() => ({ locked: vi.fn(async (_id: string) => false) }));
+vi.mock("../lib/billing/trial-manager", async (orig) => ({
+  ...(await orig<typeof import("../lib/billing/trial-manager")>()),
+  isWorkspaceIdLocked: (id: string) => lockRead.locked(id),
+}));
 
 vi.mock("../lib/pace/strategy-generation-streaming-runner", () => ({
   runStrategyGenerationStreaming: vi.fn(),
@@ -417,6 +426,17 @@ describe("GET /api/pulse/generate-okrs/stream", () => {
       expect(persistOnboardingStrategy).not.toHaveBeenCalled();
     },
   );
+
+  // protects=a stream token minted before the trial ended does not outlive the lock (D7);
+  // fails_when=the GET stream reads membership but not the lock, so a draft runs on a locked workspace.
+  it("emits trial_ended for a locked workspace before any model call", async () => {
+    lockRead.locked.mockResolvedValueOnce(true);
+    const frames = parseSseFrames((await streamWith(mintForConv1())).text);
+    expect(frames.map((f) => f.event)).toEqual(["connected", "error"]);
+    expect(JSON.parse(frames[1].data).code).toBe("trial_ended");
+    expect(getModelClient).not.toHaveBeenCalled();
+    expect(consumeTokens).not.toHaveBeenCalled();
+  });
 
   it("passes the owner's real role to persistOnboardingStrategy", async () => {
     await streamWith(mintForConv1());

@@ -84,6 +84,25 @@ describe("RoadmapBarContextMenu", () => {
     expect(screen.getByText(/open detail/i)).toBeInTheDocument();
   });
 
+  it("keeps the menu open if the opening right click ends on a menu item", async () => {
+    noDeps();
+    const onLinkDependency = vi.fn();
+    renderWithProviders(
+      <RoadmapBarContextMenu {...baseProps} onLinkDependency={onLinkDependency}>
+        <div data-testid="bar">Bar</div>
+      </RoadmapBarContextMenu>,
+      { queryClient: makeQueryClient() },
+    );
+
+    fireEvent.contextMenu(screen.getByTestId("bar"));
+    const item = await screen.findByText(/link as dependency/i);
+    fireEvent(item, new MouseEvent("pointerup", { button: 2, bubbles: true, cancelable: true }));
+    expect(onLinkDependency).not.toHaveBeenCalled();
+    expect(item).toBeVisible();
+    fireEvent.click(item);
+    expect(onLinkDependency).toHaveBeenCalledTimes(1);
+  });
+
   it("calls onLinkDependency when 'Link as dependency…' is clicked", async () => {
     noDeps();
     const onLinkDependency = vi.fn();

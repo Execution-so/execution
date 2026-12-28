@@ -1,3 +1,4 @@
+import { isWorkspaceLocked } from "../billing/trial-manager";
 import { formatInTimeZone } from "date-fns-tz";
 import { and, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { db } from "../../db";
@@ -202,11 +203,21 @@ export function runCycleJob(now = new Date(), workspaceId?: string): Promise<voi
 async function cycleJob(now: Date, workspaceId?: string): Promise<void> {
   try {
     const rows = await db
-      .select({ teamId: teams.id, workspaceId: teams.workspaceId, timezone: workspaces.timezone })
+      .select({
+        teamId: teams.id,
+        workspaceId: teams.workspaceId,
+        timezone: workspaces.timezone,
+        subscriptionTier: workspaces.subscriptionTier,
+        trialEndsAt: workspaces.trialEndsAt,
+        trialConverted: workspaces.trialConverted,
+        stripeSubscriptionStatus: workspaces.stripeSubscriptionStatus,
+      })
       .from(teams)
       .innerJoin(workspaces, eq(workspaces.id, teams.workspaceId))
       .where(and(isNotNull(teams.cycleWeeks), workspaceId ? eq(teams.workspaceId, workspaceId) : undefined));
     for (const row of rows) {
+      // A locked workspace's board stays as its members left it (D9).
+      if (isWorkspaceLocked(row, now)) continue;
       try {
         await ensureCyclesForTeam(row.teamId, row.workspaceId, now);
         await rollOverTeam(row.teamId, row.workspaceId, workspaceToday(now, row.timezone || "UTC"));

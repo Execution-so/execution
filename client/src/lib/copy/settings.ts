@@ -114,8 +114,7 @@ export const settingsCopy = {
     billing: {
       title: "Billing & Plans",
       subtitle: "Your plan and this month's Pace usage.",
-      // No card form yet (the pricing page says so): a plan change is asked for here.
-      paceSays: "Token usage resets monthly. To change plan, ask from this page and we set it up with you.",
+      paceSays: "Token usage resets monthly. Plans are paid by card here, and changed or cancelled in Manage billing.",
     },
     auditLog: {
       title: "Audit log",
@@ -135,6 +134,55 @@ export const settingsCopy = {
       subtitle: `Issue and revoke API keys for the ${BRAND.name} control plane.`,
       paceSays:
         "Each key is shown in full exactly once on creation. After that I only store a hashed prefix. Store the full value in your secrets manager immediately.",
+    },
+    // Agent members (decision 0015): Settings, Members, below the people.
+    agents: {
+      title: "Agents",
+      subtitle:
+        "Coding agents such as Claude Code join one team, work the tasks assigned to them and comment as they go. Each has its own key, and what it changes shows under its name.",
+      tag: "Agent",
+      add: "Add agent",
+      empty:
+        "Agents you add here pick up tasks on your teams and report what they did. Add Claude Code or another MCP client, then assign it a task.",
+      columns: { name: "Name", team: "Team", sponsor: "Added by", lastUsed: "Last used" },
+      never: "Not yet",
+      create: {
+        title: "Add an agent",
+        body: "The agent joins one team as an editor and acts through its own key.",
+        name: "Name",
+        team: "Team",
+        submit: "Add agent",
+        nameTooLong: "Keep the name to 100 characters.",
+        nameTaken: "Pace or a member already goes by that name. Its proposals would read as theirs, so pick another.",
+      },
+      key: {
+        title: "Connect the agent",
+        body: "Run this line where the agent works. The key shows only now; you can make a new one from this page any time.",
+        copy: "Copy line",
+        copied: "Copied",
+        copyFailed: "Copy did not work here. Select the line and copy it by hand.",
+        done: "Done",
+      },
+      regenerate: {
+        action: "New key",
+        title: (name: string) => `Make a new key for ${name}?`,
+        body: "The current key stops working at once. The agent reconnects with the new line.",
+        confirm: "Make new key",
+      },
+      remove: {
+        action: "Remove",
+        title: (name: string) => `Remove ${name}?`,
+        body: "Its key stops working at once. Tasks it has keep its name so their history reads right, and it takes no new ones.",
+        confirm: "Remove agent",
+        done: (name: string) => `${name} was removed.`,
+      },
+      limit: "This workspace's plan has no room for another agent. Remove one, or move to a plan with more.",
+      // No plans to move to (the self-hosted edition): removing one is the way.
+      limitFixed: "This workspace has no room for another agent. Remove one to add another.",
+      upgrade: "See plans",
+      cancel: "Cancel",
+      failed: "That did not go through. Try again.",
+      teamGone: "That team is gone. Pick another one.",
     },
     teams: {
       title: "Teams",

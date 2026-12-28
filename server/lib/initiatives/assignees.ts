@@ -1,6 +1,7 @@
 import { db } from "../../db";
 import { initiativeAssignees, users, initiatives } from "@shared/schema";
 import { and, eq, inArray } from "drizzle-orm";
+import { keepAssignableInTx } from "../workspace/validate-members";
 
 export function diffAssignees(
   current: string[],
@@ -38,14 +39,19 @@ export async function addInitiativeAssignees(
   initiativeId: string,
   userIds: string[],
   assignedBy: string | null
-): Promise<void> {
-  if (userIds.length === 0) return;
-  const rows = userIds.map((userId) => ({
-    initiativeId,
-    userId,
-    assignedBy,
-  }));
-  await db.insert(initiativeAssignees).values(rows).onConflictDoNothing();
+): Promise<string[]> {
+  if (userIds.length === 0) return [];
+  // The ids actually added (not already assigned, not an agent removed meanwhile): audit and notify these only.
+  return db.transaction(async (tx) => {
+    const ids = await keepAssignableInTx(tx, userIds);
+    if (ids.length === 0) return [];
+    const rows = await tx
+      .insert(initiativeAssignees)
+      .values(ids.map((userId) => ({ initiativeId, userId, assignedBy })))
+      .onConflictDoNothing()
+      .returning({ userId: initiativeAssignees.userId });
+    return rows.map((r) => r.userId);
+  });
 }
 
 export async function removeInitiativeAssignees(
@@ -70,11 +76,14 @@ export async function setInitiativeAssignees(
 ): Promise<{ added: string[]; removed: string[] }> {
   const current = await getInitiativeAssignees(initiativeId);
   const currentIds = current.map((a) => a.userId);
-  const { toAdd, toRemove } = diffAssignees(currentIds, targetUserIds);
+  const diff = diffAssignees(currentIds, targetUserIds);
+  const { toRemove } = diff;
+  let toAdd = diff.toAdd;
   if (toAdd.length === 0 && toRemove.length === 0) {
     return { added: [], removed: [] };
   }
   await db.transaction(async (tx) => {
+    toAdd = await keepAssignableInTx(tx, toAdd);
     if (toAdd.length > 0) {
       const rows = toAdd.map((userId) => ({
         initiativeId,

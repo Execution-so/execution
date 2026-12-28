@@ -6,7 +6,7 @@ export const roadmapCopy = {
     newRoadmap: "New roadmap",
     builtIn: "Built in",
     none: "-",
-    views: { timeline: "Timeline", kanban: "Kanban", now_next_later: "Now, Next, Later" },
+    views: { timeline: "Timeline", kanban: "Kanban", now_next_later: "By start date" },
     groupBy: {
       key_result: "Key Result",
       objective: "Objective",
@@ -116,7 +116,7 @@ export const roadmapCopy = {
   configure: {
     button: "Configure",
     heading: "Configure",
-    intro: "Changes save for everyone in this workspace.",
+    intro: "Preview changes here. Save to update the roadmap for everyone.",
     sections: {
       groupBy: "GROUP ROWS BY",
       filters: "FILTERS",
@@ -180,8 +180,8 @@ export const roadmapCopy = {
       goodFor: "Weekly team syncs and stand ups.",
     },
     now_next_later: {
-      name: "Now, Next, Later",
-      oneLine: "See what the team works on now, soon and later.",
+      name: "By start date",
+      oneLine: "Group by start date. Moving a card changes its dates.",
       goodFor: "Seeing what starts now, soon and later, by start date.",
     },
   },

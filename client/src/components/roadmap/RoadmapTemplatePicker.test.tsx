@@ -39,7 +39,7 @@ describe("RoadmapTemplatePicker", () => {
     expect(screen.getByText("START FROM A TEMPLATE")).toBeInTheDocument();
     const radios = screen.getAllByRole("radio");
     expect(radios).toHaveLength(6);
-    ["Timeline by Key Result", "Timeline by team", "Timeline by owner", "Timeline by plan", "Kanban by status", "Now, Next, Later"].forEach((n, i) =>
+    ["Timeline by Key Result", "Timeline by team", "Timeline by owner", "Timeline by plan", "Kanban by status", "By start date"].forEach((n, i) =>
       expect(radios[i]).toHaveTextContent(n),
     );
     expect(screen.getByRole("radiogroup")).toBeInTheDocument();
@@ -86,10 +86,12 @@ describe("RoadmapTemplatePicker", () => {
   // protects=POST body, busy state, double click, navigation
   it("posts the trimmed name and groupBy once, shows aria-busy, then navigates", async () => {
     const bodies: unknown[] = [];
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
     server.use(
       http.post(API, async ({ request }) => {
         bodies.push(await request.json());
-        await new Promise((r) => setTimeout(r, 50));
+        await pending;
         return HttpResponse.json({ success: true, data: { id: "r7" } }, { status: 201 });
       }),
     );
@@ -99,6 +101,7 @@ describe("RoadmapTemplatePicker", () => {
     await user.click(create());
     expect(create()).toHaveAttribute("aria-busy", "true");
     await user.click(create());
+    release();
     await waitFor(() => expect(screen.getByTestId("loc")).toHaveTextContent("/roadmap/r7"));
     expect(bodies).toEqual([{ name: "Timeline by team", viewType: "timeline", config: { groupBy: "team" } }]);
   });
@@ -163,7 +166,7 @@ describe("RoadmapTemplatePicker", () => {
     expect(blocks()).toEqual([]);
     await user.click(screen.getByRole("radio", { name: "Kanban by status" }));
     expect(blocks()).toEqual([2, 2, 2, 2]);
-    await user.click(screen.getByRole("radio", { name: "Now, Next, Later" }));
+    await user.click(screen.getByRole("radio", { name: "By start date" }));
     expect(blocks()).toEqual([3, 2, 1]);
     expect(screen.getByText("Seeing what starts now, soon and later, by start date.")).toBeInTheDocument();
   });

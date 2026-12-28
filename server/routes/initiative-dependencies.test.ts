@@ -211,7 +211,7 @@ describe("POST /initiatives/:initiativeId/dependencies", () => {
     expect(createDepMock).toHaveBeenCalledWith(
       "ws1",
       "00000000-0000-0000-0000-000000000001",
-      "B"
+      "B", "u1"
     );
     expect(res.json).toHaveBeenCalledWith({ success: true, data: expect.objectContaining({ id: "dep1" }) });
   });
@@ -338,7 +338,7 @@ describe("DELETE /initiatives/:initiativeId/dependencies/:depId", () => {
     };
     await runHandlerStack(handlers, req, res);
 
-    expect(deleteDepMock).toHaveBeenCalledWith("dep1", "ws1");
+    expect(deleteDepMock).toHaveBeenCalledWith("dep1", "ws1", "u1");
     expect(res.json).toHaveBeenCalledWith({ success: true });
   });
 

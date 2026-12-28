@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, dataQueryFn } from "@/lib/queryClient";
+import { settingsCopy } from "@/lib/copy/settings";
 import type { InitiativeStatusEnum } from "@/lib/initiative-status-tone";
 import type { InitiativeStatus } from "@/components/roadmap/board-columns";
 
@@ -42,6 +43,7 @@ export interface TeamMember {
   role: "lead" | "editor" | "viewer";
   isPrimaryTeam: boolean;
   joinedAt: string;
+  kind?: "person" | "agent";
 }
 
 export interface Plan {
@@ -478,6 +480,7 @@ export function useInitiatives(workspaceId: string | null, teamId?: string | nul
 export function useInitiative(workspaceId: string | null, initiativeId: string | null) {
   return useQuery<{
     initiative: Initiative;
+    taskCount?: number;
     keyResultIds: string[];
     kr: {
       id: string;
@@ -849,6 +852,7 @@ export interface InitiativeDependency {
 export interface RoadmapData {
   swimLanes: RoadmapSwimLane[];
   undatedInitiatives: Initiative[];
+  unlinkedInitiatives?: Initiative[];
   dependencies: InitiativeDependency[];
   topLevelPlans: Array<{
     id: string;
@@ -1145,7 +1149,31 @@ export interface WorkspaceMemberDto {
   fullName: string | null;
   avatarUrl: string | null;
   role: string;
+  /** "agent" for an agent member (decision 0015); its status is "suspended" once removed. */
+  kind?: "person" | "agent";
+  status?: string;
 }
+
+const AGENT_TAG = settingsCopy.cards.agents.tag;
+
+export const isAgentMember = (m: Pick<WorkspaceMemberDto, "kind">) => m.kind === "agent";
+
+/** People only: an agent owns nothing in v1, and is managed under Settings, Agents. */
+export const peopleOnly = <T extends Pick<WorkspaceMemberDto, "kind">>(members: T[]) => members.filter((m) => !isAgentMember(m));
+
+/** Who can take new work: everyone but a removed agent, unless it already has this work (`keep`). */
+export const assignableMembers = <T extends WorkspaceMemberDto>(members: T[], keep: readonly (string | null | undefined)[] = []) =>
+  members.filter((m) => !isAgentMember(m) || m.status === "active" || keep.includes(m.userId));
+
+/** A member's name, with the Agent tag where it is one. */
+export const memberLabel = (m: WorkspaceMemberDto) => {
+  const name = m.fullName ?? m.email;
+  return isAgentMember(m) ? `${name} (${AGENT_TAG})` : name;
+};
+
+/** Options for an assignee select: assignable members, agents tagged. */
+export const assigneeOptions = (members: WorkspaceMemberDto[], keep: readonly (string | null | undefined)[] = []) =>
+  assignableMembers(members, keep).map((m) => ({ id: m.userId, label: memberLabel(m) }));
 
 export function useWorkspaceMembers(workspaceId: string | null) {
   return useQuery<{ members: WorkspaceMemberDto[] }>({

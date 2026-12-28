@@ -3,7 +3,8 @@
 // See vitest.config.ts for the long-form explanation.
 import { db } from "../../../db";
 import { integrations } from "@shared/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { lockedWorkspaceSql } from "../../billing/trial-manager";
 import { insertIntegrationKnowledge } from "../../pace/knowledge/storage";
 import { probeLinear } from "./probes/linear-probe";
 import { probeJira } from "./probes/jira-probe";
@@ -44,11 +45,12 @@ export async function runRefreshExplore(opts: { workspaceId?: string } = {}): Pr
   const rows = await db
     .select()
     .from(integrations)
-    .where(
-      opts.workspaceId
-        ? and(eq(integrations.status, "active"), eq(integrations.workspaceId, opts.workspaceId))
-        : eq(integrations.status, "active")
-    );
+    .where(and(
+      eq(integrations.status, "active"),
+      opts.workspaceId ? eq(integrations.workspaceId, opts.workspaceId) : undefined,
+      sql`exists (select 1 from workspaces w where w.id = ${integrations.workspaceId}
+        and not ${sql.raw(lockedWorkspaceSql("w"))})`,
+    ));
 
   for (const row of rows) {
     try {

@@ -51,6 +51,9 @@ async function seedOne(): Promise<SeededWorkspace> {
     id: workspaceId,
     name: `ws-${workspaceId.slice(0, 8)}`,
     slug: `ws-${workspaceId.slice(0, 8)}`,
+    // Pinned, not the schema default (free since migration 0017): suites here exercise paid gates.
+    subscriptionTier: "pro_plus",
+    plan: "pro_plus",
   });
   await db.insert(teams).values({ id: teamId, workspaceId, name: "Company" });
   await db.insert(plans).values({

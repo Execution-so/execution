@@ -55,7 +55,7 @@ async function seedBaseline() {
     id: ownerId, email: "metric@test.dev", fullName: "Metric Test",
   }).onConflictDoNothing();
   await db.insert(workspaces).values({
-    id: ws, name: "WS", slug: "ws-metric", ownerId,
+    id: ws, name: "WS", slug: "ws-metric", ownerId, subscriptionTier: "pro_plus", plan: "pro_plus",
   }).onConflictDoNothing();
   await db.insert(teams).values({
     id: teamId, workspaceId: ws, name: "Team", isDefault: true,
@@ -110,7 +110,7 @@ describe("computeVelocityBlockersCount", () => {
     await db.insert(initiatives).values([
       { id: "i1", workspaceId: ws, title: "blocked",   status: "blocked",     ownerId, teamId, startDate: "2026-01-01", endDate: "2026-12-01" },
       { id: "i2", workspaceId: ws, title: "overdue",   status: "in_progress", ownerId, teamId, startDate: "2026-01-01", endDate: "2026-04-01" },
-      { id: "i3", workspaceId: ws, title: "on-time",   status: "in_progress", ownerId, teamId, startDate: "2026-01-01", endDate: "2026-12-01" },
+      { id: "i3", workspaceId: ws, title: "on-time",   status: "in_progress", ownerId, teamId, startDate: "2026-01-01", endDate: "2099-12-01" },
       { id: "i4", workspaceId: ws, title: "completed", status: "completed",   ownerId, teamId, startDate: "2026-01-01", endDate: "2026-01-01" },
       { id: "i5", workspaceId: ws, title: "cancelled", status: "cancelled",   ownerId, teamId, startDate: "2026-01-01", endDate: "2026-01-01" },
     ]);

@@ -27,9 +27,18 @@ afterAll(async () => {
   await fx.cleanup();
 });
 
-async function freshWorkspace(timezone = "UTC"): Promise<string> {
+async function freshWorkspace(timezone = "UTC", trial: { trialEndsAt?: Date } = {}): Promise<string> {
   const id = randomUUID();
-  await db.insert(workspaces).values({ id, name: `ws-${id.slice(0, 8)}`, slug: `ws-${id.slice(0, 8)}`, timezone });
+  // Pinned to a paid tier: the column default is free, which a Cloud server locks (decision 0016).
+  await db.insert(workspaces).values({
+    id,
+    name: `ws-${id.slice(0, 8)}`,
+    slug: `ws-${id.slice(0, 8)}`,
+    timezone,
+    subscriptionTier: "pro",
+    plan: "pro",
+    ...trial,
+  });
   await db.insert(workspaceMembers).values({ workspaceId: id, userId: fx.userId, role: "editor" });
   extraWorkspaces.push(id);
   return id;
@@ -162,6 +171,15 @@ describe("cycle job", () => {
     const ws = await freshWorkspace();
     const t = await team(ws, null);
     await ensureCyclesForTeam(t, ws, at("2026-11-26"));
+    await runCycleJob(at("2026-11-26"), ws);
+    expect(await teamCycles(t)).toHaveLength(0);
+  });
+
+  // protects=a locked workspace's board stays as its members left it (D9);
+  // fails_when=the cycle job ignores the trial end lock.
+  it("makes no cycles for a workspace whose trial ended unpaid", async () => {
+    const ws = await freshWorkspace("UTC", { trialEndsAt: at("2026-11-01") });
+    const t = await team(ws, 2);
     await runCycleJob(at("2026-11-26"), ws);
     expect(await teamCycles(t)).toHaveLength(0);
   });

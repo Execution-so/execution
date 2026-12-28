@@ -26,6 +26,7 @@ import { paceKnowledgeScopeFilter } from "../lib/pace/knowledge/scope-filter";
 import { getIntegrationCatalogForWorkspace, getIntegrationCatalogCount } from "../lib/integrations/catalog/catalog-store";
 import type { CatalogListResponse } from "@shared/integration-catalog";
 import { clientIp } from "../middleware/rate-limit";
+import { isWorkspaceIdLocked, TRIAL_ENDED_MESSAGE } from "../lib/billing/trial-manager";
 
 /**
  * After OAuth, fetch metadata (teams, projects, channels) from the provider
@@ -158,6 +159,8 @@ oauthCallbackRouter.get("/:type", async (req: Request, res: Response) => {
     if (starter?.role !== "owner" && starter?.role !== "admin") {
       return res.status(400).send("Invalid or tampered state parameter");
     }
+    // A connect started before the trial ended saves nothing after it (D7, as the GitHub callback).
+    if (await isWorkspaceIdLocked(workspaceId)) return res.status(402).send(TRIAL_ENDED_MESSAGE);
 
     const appUrl = process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`;
     const redirectUri = `${appUrl}/api/integrations/callback/${type}`;
@@ -171,6 +174,11 @@ oauthCallbackRouter.get("/:type", async (req: Request, res: Response) => {
 
     // Fetch integration metadata (teams, projects, etc.) for Pace context
     const metadata = await fetchIntegrationMetadata(type, tokens);
+    // Without a site, every subsequent project and issue read would be
+    // empty. Do not mark the connection active or overwrite a working one.
+    if (type === "jira" && !metadata.cloudId) {
+      return res.status(502).send("Jira did not return an accessible site. Check your site permissions and reconnect.");
+    }
 
     // For Slack, extract team ID from token response so we can look up workspace from events
     const configuration = type === "slack" && tokens.team?.id

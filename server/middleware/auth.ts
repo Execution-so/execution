@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { verifyAccessToken, type JWTPayload } from "../lib/auth";
-import { getUser, getWorkspaceMember, getTeam, getUserTeamRole } from "../storage";
+import { getUser, getWorkspaceMemberWithTrial, getTeam, getUserTeamRole } from "../storage";
+import { isWorkspaceLocked, recoverMissedTrial, TRIAL_ENDED_MESSAGE } from "../lib/billing/trial-manager";
 
 // Extend Express Request type to include user
 declare global {
@@ -147,6 +148,34 @@ export async function optionalAuth(
 // WORKSPACE MIDDLEWARE
 // ============================================================================
 
+// A locked workspace (trial ended unpaid, decision 0016) reads, asks for a
+// plan, and still cuts access: remove a member or an agent, revoke a key or a
+// public share link, disconnect an integration, forget a memory, delete the
+// workspace (owner). Every other write is refused.
+// Each route keeps its own role check.
+const LOCKED_ALLOWLIST: ReadonlyArray<{ method: string; path: RegExp }> = [
+  // Read-only projection. The request body keeps selected initiative IDs out of URLs.
+  { method: "POST", path: /^\/api\/workspaces\/[^/]+\/roadmaps\/workspace\/review$/ },
+  { method: "POST", path: /^\/api\/workspaces\/[^/]+\/billing\/(upgrade-request|subscribe|portal)$/ },
+  { method: "DELETE", path: /^\/api\/workspaces\/[^/]+\/(members|agents|api-keys|integrations|pace-memory)\/[^/]+$/ },
+  { method: "POST", path: /^\/api\/workspaces\/[^/]+\/pace-memory\/[^/]+\/forget$/ },
+  { method: "DELETE", path: /^\/api\/workspaces\/[^/]+\/roadmaps\/[^/]+\/share$/ },
+  { method: "DELETE", path: /^\/api\/workspaces\/[^/]+\/github\/pull-requests\/shares\/[^/]+$/ },
+  // The owner deletes a workspace whose plan ended: "cancel the plan first" must lead somewhere (D17).
+  { method: "DELETE", path: /^\/api\/admin\/workspace\/[^/]+$/ },
+];
+
+function allowedWhileLocked(req: Request): boolean {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return true;
+  const path = req.originalUrl.split("?")[0].replace(/\/+$/, "");
+  return LOCKED_ALLOWLIST.some((a) => a.method === req.method && a.path.test(path));
+}
+
+/** The one refusal for a locked workspace; the client toasts `error` as is. */
+export function refuseLocked(res: Response) {
+  return res.status(402).json({ success: false, code: "TRIAL_ENDED", error: TRIAL_ENDED_MESSAGE });
+}
+
 /**
  * Requires workspace membership
  * Must be used after requireAuth
@@ -174,13 +203,27 @@ export async function requireWorkspace(
       return res.status(400).json({ success: false, error: "Workspace ID required" });
     }
 
-    const member = await getWorkspaceMember(workspaceId, req.user.id);
-    if (!member) {
+    const row = await getWorkspaceMemberWithTrial(workspaceId, req.user.id);
+    if (!row) {
       return res.status(403).json({ success: false, error: "Not a member of this workspace" });
     }
 
     req.workspaceId = workspaceId;
-    req.workspaceRole = member.role as "owner" | "admin" | "editor" | "viewer";
+    req.workspaceRole = row.member.role as "owner" | "admin" | "editor" | "viewer";
+
+    // After the membership check, so a non-member never learns a workspace is locked.
+    if (isWorkspaceLocked(row)) {
+      const url = (req.originalUrl || "").split("?")[0];
+      const canRecover =
+        row.member.role === "owner" &&
+        req.method !== "DELETE" &&
+        !url.includes("/billing/");
+      const recovered =
+        canRecover && (await recoverMissedTrial(workspaceId, req.user.id, row));
+      if (!recovered && !allowedWhileLocked(req)) {
+        return refuseLocked(res);
+      }
+    }
 
     next();
   } catch (error) {

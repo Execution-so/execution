@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, isTrialEnded } from "@/lib/queryClient";
 import { tasksCopy } from "@/lib/copy/tasks";
 import { TASK_PRIORITIES, type CycleView, type TaskStatus, type TaskView } from "@shared/tasks";
 import type { z } from "zod";
@@ -173,7 +173,8 @@ export function useUpdateTask(key?: string) {
     },
     onError: (_e, _v, ctx) => {
       for (const [k, d] of ctx?.snapshot ?? []) qc.setQueryData(k, d);
-      toast.error(tasksCopy.board.failed);
+      // A locked workspace already gets the one trial ended toast from the query client.
+      if (!isTrialEnded(_e)) toast.error(tasksCopy.board.failed);
     },
     onSettled: () => refresh(qc, ws),
   });

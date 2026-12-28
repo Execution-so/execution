@@ -1,6 +1,6 @@
 import * as storage from "../../../storage";
 import { isComposioToolsEnabled } from "../composio-tools-flag";
-import { paceAgent, paceDocuments, paceMemory, paceSlack, paceWatches } from "../../../edition-pace";
+import { paceAgent, paceDecisions, paceDocuments, paceMemory, paceSlack, paceWatches } from "../../../edition-pace";
 import { composioSkills } from "../../../edition-apps";
 
 /** Agent action tool names, or none in an edition without agent actions. */
@@ -36,6 +36,7 @@ export const STATIC_SKILLS: PaceSkill[] = ([
       "plan_workflow", "update_step", "load_skill",
       // Phase 1 Integration Intelligence:
       "note_integration_knowledge", "recall_integration_knowledge",
+      ...(paceDecisions?.tools.map((t) => t.name) ?? []),
       ...(paceMemory?.tools.map((t) => t.name) ?? []),
       // Core, not okr-strategy: "watch X" reads like a status question, and a
       // turn that never loads okr-strategy never sees the tool (2026-11-16, prod).

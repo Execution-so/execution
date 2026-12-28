@@ -18,6 +18,9 @@ import { randomUUID } from "crypto";
 import { and, eq } from "drizzle-orm";
 
 vi.mock("../dashboard/__mocks__/db-stub", () => import("../../db"));
+// Tier gate tests on free, the self-host column: on Cloud free is locked
+// (decision 0016), which has its own tests, so the lock is off here.
+vi.mock("./trial-manager", async (orig) => ({ ...(await orig<typeof import("./trial-manager")>()), isWorkspaceLocked: () => false }));
 
 const authState = { userId: "" };
 vi.mock("../../middleware/auth", async (importOriginal) => {

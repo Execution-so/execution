@@ -4,9 +4,7 @@
  */
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { and, eq, gt } from "drizzle-orm";
-import { db } from "../db";
-import { auditLogs, roadmapViewTypeEnum } from "@shared/schema";
+import { roadmapViewTypeEnum } from "@shared/schema";
 import { ROADMAP_NAME_MAX, roadmapConfigSchema } from "@shared/roadmaps";
 import { requireAuth, requireEditor, requireWorkspace } from "../middleware/auth";
 import { createAuditLog } from "../storage";
@@ -19,10 +17,14 @@ import {
   listRoadmapsInWorkspace,
   updateRoadmapInWorkspace,
 } from "../lib/roadmaps/storage";
+import { readReview, reviewRequest } from "../lib/roadmaps/review";
+import { planningRoutes } from "./roadmap-planning";
+import { previewRoadmap } from "../lib/roadmaps/public-roadmap";
 import { getRoadmapShareState, turnOffRoadmapShare, turnOnRoadmapShare } from "../lib/roadmaps/shares";
 
 const router = Router({ mergeParams: true });
 router.use(requireAuth, requireWorkspace);
+router.use(planningRoutes);
 
 const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -33,18 +35,31 @@ const createBody = z
   .object({ name, viewType: z.enum(roadmapViewTypeEnum.enumValues), config: roadmapConfigSchema.optional() })
   .strict();
 const patchBody = z
-  .object({ name: name.optional(), config: roadmapConfigSchema.optional() })
+  .object({ name: name.optional(), config: roadmapConfigSchema.optional(), revision: z.number().int().nonnegative().optional() })
   .strict()
   .refine((b) => b.name !== undefined || b.config !== undefined);
 
 const OWNER_GROUP_REFUSAL = "Roadmaps grouped by owner show people's names, so they cannot be shared. Change Group rows by to share.";
-const EDIT_AUDIT_WINDOW_MS = 10 * 60 * 1000;
 
 function fail(res: Response, err: unknown) {
   console.error("[roadmaps]", err);
   return res.status(500).json({ success: false, error: "Something went wrong" });
 }
 const notFound = (res: Response) => res.status(404).json({ success: false, error: "Not found" });
+
+// Read-only POST keeps the selected work out of URLs, access logs and public links.
+router.post("/workspace/review", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const input = reviewRequest.safeParse(req.body);
+  if (!input.success)
+    return res.status(400).json({ success: false, error: "Check the selected work and history period." });
+  try {
+    const data = await readReview(req.workspaceId!, input.data);
+    return data ? res.json({ success: true, data }) : notFound(res);
+  } catch (error) {
+    return fail(res, error);
+  }
+});
 
 router.get("/", async (req, res) => {
   const q = listQuery.safeParse(req.query);
@@ -89,20 +104,11 @@ router.patch("/:id", requireEditor, async (req, res) => {
   if (!body.success) return res.status(400).json({ success: false, error: "Send a name of 1 to 120 characters, a valid config, or both" });
   try {
     const id = String(req.params.id);
-    const roadmap = await updateRoadmapInWorkspace(id, req.workspaceId!, body.data);
-    if (!roadmap) return notFound(res);
-    // A rename always logs; config tweaks log once per editor per 10 minutes so dragging a filter does not flood the log.
-    let log = body.data.name !== undefined;
-    if (!log) {
-      const since = new Date(Date.now() - EDIT_AUDIT_WINDOW_MS);
-      const recent = await db
-        .select({ id: auditLogs.id })
-        .from(auditLogs)
-        .where(and(eq(auditLogs.action, "roadmap.updated"), eq(auditLogs.entityId, id), eq(auditLogs.userId, req.user!.id), gt(auditLogs.createdAt, since)))
-        .limit(1);
-      log = recent.length === 0;
+    const roadmap = await updateRoadmapInWorkspace(id, req.workspaceId!, body.data, req.user!.id);
+    if (!roadmap && body.data.config && await getRoadmapInWorkspace(id, req.workspaceId!)) {
+      return res.status(409).json({ success: false, error: "This view changed. Reload the saved settings before editing again." });
     }
-    if (log) await createAuditLog({ workspaceId: req.workspaceId!, userId: req.user!.id, action: "roadmap.updated", entityType: "roadmap", entityId: id });
+    if (!roadmap) return notFound(res);
     return res.json({ success: true, data: roadmap });
   } catch (err) {
     return fail(res, err);
@@ -143,12 +149,33 @@ router.get("/:id/share", async (req, res) => {
   }
 });
 
+router.get("/:id/share/preview", requireEditor, async (req, res) => {
+  try {
+    if (process.env.DISABLE_ROADMAP_SHARING === "true")
+      return res.status(403).json({ success: false, error: "Public roadmap links are disabled on this server." });
+    const roadmap = await getRoadmapInWorkspace(String(req.params.id), req.workspaceId!);
+    if (!roadmap) return notFound(res);
+    const { view, stamp } = await previewRoadmap(roadmap.id, req.workspaceId!, req.query.drafts === "true");
+    return res.set("Cache-Control", "no-store").json({ success: true, data: { view, stamp } });
+  } catch (err) {
+    return fail(res, err);
+  }
+});
+
 router.post("/:id/share", requireEditor, async (req, res) => {
   try {
     const roadmap = await getRoadmapInWorkspace(String(req.params.id), req.workspaceId!);
     if (!roadmap) return notFound(res);
     if (roadmap.config.groupBy === "owner") return res.status(409).json({ success: false, error: OWNER_GROUP_REFUSAL });
-    return res.json({ success: true, data: await turnOnRoadmapShare(roadmap.id, req.workspaceId!, req.user!.id) });
+    if (process.env.DISABLE_ROADMAP_SHARING === "true")
+      return res.status(403).json({ success: false, error: "Public roadmap links are disabled." });
+    const preview = await previewRoadmap(roadmap.id, req.workspaceId!, req.body?.includeDrafts === true);
+    if (preview.view?.status !== "ok" || preview.stamp !== req.body?.stamp)
+      return res.status(409).json({ success: false, error: "Review the current preview before sharing." });
+    return res.json({
+      success: true,
+      data: await turnOnRoadmapShare(roadmap.id, req.workspaceId!, req.user!.id, preview.approved),
+    });
   } catch (err) {
     return fail(res, err);
   }

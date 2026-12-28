@@ -10,8 +10,9 @@
  */
 
 // acceptUrl carries an invitation token (handed to the admin when the server
-// sends no email); authUrl carries a signed OAuth state.
-const SECRET_KEY_RE = /token|secret|key|password|authorization|acceptUrl|authUrl/i;
+// sends no email); authUrl carries a signed OAuth state; checkoutUrl and
+// portalUrl open a workspace's Stripe checkout and billing portal (D11).
+const SECRET_KEY_RE = /token|secret|key|password|authorization|acceptUrl|authUrl|checkoutUrl|portalUrl/i;
 const STRING_CAP = 2000;
 const ARRAY_CAP = 50;
 const MAX_DEPTH = 8;
@@ -56,6 +57,7 @@ export function buildApiLogLine(
   body: unknown,
 ): string {
   const line = `${method} ${path} ${statusCode} in ${durationMs}ms`;
-  if (body === undefined) return line;
+  // Personal searches, roadmap previews and unscheduled ideas are private workspace content.
+  if (body === undefined || /\/(?:shared-)?roadmaps(?:\/|$)/.test(path)) return line;
   return `${line} :: ${JSON.stringify(redactAndCap(body))}`;
 }

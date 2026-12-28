@@ -64,12 +64,12 @@ export default function ResetPassword() {
 
   if (!token) {
     return (
-      <PublicShell navLinks={[]}>
+      <PublicShell>
         <AuthFrame side={<LoginSide mode="signin" />}>
           <span className="eyebrow">Reset</span>
           <h1 className="display text-(length:--step-4) mt-4">Invalid link</h1>
           <p className="caption mt-3">
-            No reset token found. Please request a new password reset.
+            This link is incomplete. Request a new password reset link below.
           </p>
           <Link asChild href="/forgot-password">
             <a href="/forgot-password" className="btn btn-ink btn-block mt-8">
@@ -82,7 +82,7 @@ export default function ResetPassword() {
   }
 
   return (
-    <PublicShell navLinks={[]}>
+    <PublicShell>
       <AuthFrame side={<LoginSide mode="signin" />}>
         {success ? (
           <>

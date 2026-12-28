@@ -50,9 +50,9 @@ export const createOkrTool: PaceTool<PerformCreateOkrInput, PerformCreateOkrOutp
           properties: {
             title: { type: "string" },
             description: { type: "string" },
-            linkedKrTitle: { type: "string", description: "Which KR (by title from this same block) this initiative supports. First KR if omitted." },
+            linkedKrTitle: { type: "string", description: "Exact unique Key Result title from this draft. Required if the draft has several Key Results." },
             startDate: { type: "string", description: "ISO YYYY-MM-DD. Defaults to today." },
-            endDate: { type: "string", description: "ISO YYYY-MM-DD. Defaults to 90 days from today." },
+            endDate: { type: "string", description: "ISO YYYY-MM-DD. Defaults to 90 days after the start date." },
           },
           required: ["title"],
         },

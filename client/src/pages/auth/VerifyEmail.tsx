@@ -21,7 +21,7 @@ export default function VerifyEmail() {
     const token = params.get("token");
 
     if (!token) {
-      setErrorMsg("No verification token provided.");
+      setErrorMsg("This link is incomplete. Open the full link in your verification email.");
       setStatus("error");
       return;
     }
@@ -50,7 +50,7 @@ export default function VerifyEmail() {
   }, []);
 
   return (
-    <PublicShell navLinks={[]}>
+    <PublicShell>
       <AuthFrame side={<LoginSide mode="signin" />}>
         <span className="eyebrow">Email</span>
 
@@ -65,7 +65,7 @@ export default function VerifyEmail() {
           <>
             <h1 className="display text-(length:--step-4) mt-4">Email verified</h1>
             <p className="caption mt-3">
-              Your address is confirmed. Everything is open to you now.
+              Your email address is confirmed. You can return to your workspace.
             </p>
             <button
               type="button"
@@ -88,7 +88,7 @@ export default function VerifyEmail() {
               onClick={() => setLocation("/login")}
               className="btn btn-line btn-block mt-8"
             >
-              Go to log in
+              Log in
             </button>
           </>
         )}

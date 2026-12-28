@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import { z } from "zod";
 import { BRAND } from "@shared/brand";
 import { requireAuth, requireWorkspace, requireAdmin, requireOwner } from "../middleware/auth";
+import { isWorkspaceIdLocked } from "../lib/billing/trial-manager";
 import {
   getWorkspace,
   getWorkspaceBySlug,
@@ -13,6 +14,7 @@ import {
   addWorkspaceMember,
   updateWorkspaceMemberRole,
   removeWorkspaceMember,
+  getUser,
   getWorkspaceMember,
   createAuditLog,
   getWorkspaceDashboardData,
@@ -234,9 +236,10 @@ router.post("/", requireAuth, async (req: Request, res: Response) => {
       isPrimaryTeam: true,
     });
 
-    // Initialize reverse trial (Pro for 14 days)
-    const { initializeTrial } = await import("../lib/billing/trial-manager");
-    await initializeTrial(workspace.id);
+    // Billing trial, one retry (a trial that never starts locks the workspace).
+    // One trial per owner: a later workspace waits for a plan.
+    const { startTrial, startsWithTrial } = await import("../lib/billing/trial-manager");
+    if (startsWithTrial(existingWorkspaces)) await startTrial(workspace.id);
 
     // Day-0 dashboard snapshot — best-effort. Without this the workspace
     // waits up to ~24h for its first row (cron runs at 02:00 UTC); see
@@ -264,8 +267,10 @@ router.post("/", requireAuth, async (req: Request, res: Response) => {
     });
 
     // Re-fetch workspace to include trial fields in response
-    const updatedWorkspace = await getWorkspace(workspace.id);
-    res.status(201).json({ success: true, data: { workspace: clientWorkspace(updatedWorkspace || workspace) } });
+    // The member's view (role, features, locked), as the switcher installs it as the current workspace.
+    const mine = (await getUserWorkspaces(req.user!.id)).find((w) => w.id === workspace.id);
+    const updatedWorkspace = mine ? null : await getWorkspace(workspace.id);
+    res.status(201).json({ success: true, data: { workspace: mine ?? clientWorkspace(updatedWorkspace || workspace) } });
   } catch (error) {
     console.error("Create workspace error:", error);
     res.status(500).json({ success: false, error: "Failed to create workspace" });
@@ -359,6 +364,10 @@ router.get(
             avatarUrl: m.user.avatarUrl,
             role: m.member.role,
             joinedAt: m.member.joinedAt,
+            // Pickers tag agents, and leave removed ones out of new assignments (decision 0015).
+            kind: m.user.kind,
+            // Pickers need it to keep a removed agent out of new work; a person's is nobody's business.
+            status: m.user.kind === "agent" ? m.user.status : undefined,
           })),
         },
       });
@@ -792,6 +801,11 @@ router.post(
         });
       }
 
+      // A locked workspace (trial ended unpaid) takes no new members (D7), told only to the invited person.
+      if (await isWorkspaceIdLocked(invitation.workspaceId)) {
+        return res.status(402).json({ success: false, code: "TRIAL_ENDED", error: "This workspace's trial ended. Ask its owner to pick a plan." });
+      }
+
       // Already a member: nothing is written, the role and teams stay as they are.
       if (await getWorkspaceMember(invitation.workspaceId, req.user!.id)) {
         return res.status(409).json({
@@ -886,6 +900,11 @@ router.post(
       }
       if (new Date() > invitation.expiresAt) {
         return res.status(400).json({ success: false, error: "Invitation expired" });
+      }
+
+      // A locked workspace (trial ended unpaid) takes no new members (D7).
+      if (await isWorkspaceIdLocked(invitation.workspaceId)) {
+        return res.status(402).json({ success: false, code: "TRIAL_ENDED", error: "This workspace's trial ended. Ask its owner to pick a plan." });
       }
 
       // An invitation never signs anyone in to an account that already exists.
@@ -1015,7 +1034,8 @@ router.patch(
 
       // Can't change owner's role
       const member = await getWorkspaceMember(req.workspaceId!, userId);
-      if (!member) {
+      // An agent is managed under /agents, where removing it also revokes its key.
+      if (!member || (await getUser(userId))?.kind === "agent") {
         return res.status(404).json({ success: false, error: "Member not found" });
       }
 
@@ -1067,7 +1087,8 @@ router.delete(
 
       // Can't remove owner
       const member = await getWorkspaceMember(req.workspaceId!, userId);
-      if (!member) {
+      // An agent is managed under /agents, where removing it also revokes its key.
+      if (!member || (await getUser(userId))?.kind === "agent") {
         return res.status(404).json({ success: false, error: "Member not found" });
       }
 

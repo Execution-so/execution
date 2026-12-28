@@ -20,7 +20,7 @@ import {
 import { db } from "../db";
 import { refreshTokens, users } from "@shared/schema";
 import { eq } from "drizzle-orm";
-import { initializeTrial } from "../lib/billing/trial-manager";
+import { startTrial } from "../lib/billing/trial-manager";
 import { isInvitationRequired, isSignupOpen, isValidInvitationCode } from "../lib/invitation-code";
 import { signupLimiter } from "../middleware/rate-limit";
 
@@ -42,11 +42,13 @@ router.get("/google", signupLimiter, (req: Request, res: Response) => {
 
   // Closed-beta gate: a valid invitation code on the init URL records a
   // signup grant on the session. Sign-in flows (existing users) do not need
-  // one — the callback only enforces the grant when creating a new user.
+  // one: the callback only enforces the grant when creating a new user.
+  // Skipped when the invitation gate is off (self-hosted or OPEN_SIGNUP=true)
+  // so arbitrary query values never stamp invitationGranted onto a session.
   const invitationCode = typeof req.query.invitation_code === "string"
     ? req.query.invitation_code
     : "";
-  if (invitationCode) {
+  if (isInvitationRequired() && invitationCode) {
     if (!isValidInvitationCode(invitationCode)) {
       res.redirect(`${APP_URL}/signup?error=invalid_invitation_code`);
       return;
@@ -220,12 +222,8 @@ router.get("/google/callback", async (req: Request, res: Response) => {
       const companyTeam = await createDefaultTeam(workspace.id);
       await addUserToTeam({ userId: user.id, teamId: companyTeam.id, role: "lead", isPrimaryTeam: true });
 
-      // Initialize billing trial
-      try {
-        await initializeTrial(workspace.id);
-      } catch (trialErr) {
-        console.warn("[Google OAuth] Trial initialization failed:", trialErr);
-      }
+      // Billing trial, one retry (a trial that never starts locks the workspace)
+      await startTrial(workspace.id);
 
       // Day-0 dashboard snapshot — best-effort.
       try {

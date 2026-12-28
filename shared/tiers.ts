@@ -82,11 +82,11 @@ export const FEATURE_MATRIX = {
 export type TierFeature = keyof typeof FEATURE_MATRIX;
 
 /** Counts a tier allows. -1 is unlimited, 0 is none. */
-export const TIER_LIMITS: Record<SubscriptionTier, { maxTeams: number; maxAgentActionsPerMonth: number; maxWatchRules: number }> = {
-  free: { maxTeams: 1, maxAgentActionsPerMonth: 0, maxWatchRules: 0 },
-  pro: { maxTeams: 3, maxAgentActionsPerMonth: 50, maxWatchRules: 10 },
-  pro_plus: { maxTeams: -1, maxAgentActionsPerMonth: -1, maxWatchRules: -1 },
-  enterprise: { maxTeams: -1, maxAgentActionsPerMonth: -1, maxWatchRules: -1 },
+export const TIER_LIMITS: Record<SubscriptionTier, { maxTeams: number; maxAgentActionsPerMonth: number; maxWatchRules: number; maxAgentMembers: number }> = {
+  free: { maxTeams: 1, maxAgentActionsPerMonth: 0, maxWatchRules: 0, maxAgentMembers: 1 },
+  pro: { maxTeams: 3, maxAgentActionsPerMonth: 50, maxWatchRules: 10, maxAgentMembers: 5 },
+  pro_plus: { maxTeams: -1, maxAgentActionsPerMonth: -1, maxWatchRules: -1, maxAgentMembers: -1 },
+  enterprise: { maxTeams: -1, maxAgentActionsPerMonth: -1, maxWatchRules: -1, maxAgentMembers: -1 },
 };
 
 export function tierIncludes(tier: SubscriptionTier, feature: TierFeature): boolean {

@@ -21,10 +21,15 @@ import request from "supertest";
 import { randomUUID } from "crypto";
 
 const saved = vi.hoisted(() => {
-  const before = { selfHosted: process.env.SELF_HOSTED, code: process.env.SIGNUP_INVITATION_CODE };
+  const before = {
+    selfHosted: process.env.SELF_HOSTED,
+    openSignup: process.env.OPEN_SIGNUP,
+    code: process.env.SIGNUP_INVITATION_CODE,
+  };
   // Cloud: the invitation code is the sign up gate (self host would close
   // sign up after the first account in this database).
   delete process.env.SELF_HOSTED;
+  delete process.env.OPEN_SIGNUP;
   process.env.SIGNUP_INVITATION_CODE = "address-trust-code";
   return before;
 });
@@ -166,7 +171,11 @@ afterAll(async () => {
   }
   await db.delete(magicLinks).where(inArray(magicLinks.email, emails));
   await db.delete(sessions).where(like(sessions.sid, "trust-%"));
-  for (const [key, value] of [["SELF_HOSTED", saved.selfHosted], ["SIGNUP_INVITATION_CODE", saved.code]] as const) {
+  for (const [key, value] of [
+    ["SELF_HOSTED", saved.selfHosted],
+    ["OPEN_SIGNUP", saved.openSignup],
+    ["SIGNUP_INVITATION_CODE", saved.code],
+  ] as const) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }

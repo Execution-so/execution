@@ -6,7 +6,7 @@
  */
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { initiatives, plans, roadmapShares, roadmaps, teams, users, type Roadmap } from "@shared/schema";
+import { auditLogs, initiatives, plans, roadmapShares, roadmaps, teams, users, type Roadmap } from "@shared/schema";
 import {
   BUILT_IN_ROADMAP_NAME,
   ROADMAP_NAME_MAX,
@@ -23,6 +23,7 @@ const NO_REMOVED: RemovedFilterIds = { teamIds: [], ownerIds: [], planIds: [] };
 function toSaved(row: Roadmap, createdBy: Creator, removed: RemovedFilterIds = NO_REMOVED, shared = false): SavedRoadmap {
   return {
     id: row.id,
+    revision: row.revision,
     name: row.name,
     viewType: row.viewType,
     config: parseRoadmapConfig(row.config),
@@ -117,13 +118,51 @@ export async function createRoadmapInWorkspace(
 export async function updateRoadmapInWorkspace(
   id: string,
   workspaceId: string,
-  patch: { name?: string; config?: RoadmapConfig },
+  patch: { name?: string; config?: RoadmapConfig; revision?: number },
+  userId: string,
 ): Promise<SavedRoadmap | null> {
-  const [row] = await db
-    .update(roadmaps)
-    .set({ ...patch, updatedAt: new Date() })
-    .where(and(eq(roadmaps.id, id), eq(roadmaps.workspaceId, workspaceId)))
-    .returning();
+  // Shared changes are explicit saves now. Keep each revision and its history atomic.
+  const row = await db.transaction(async (tx) => {
+    const scope = and(eq(roadmaps.id, id), eq(roadmaps.workspaceId, workspaceId));
+    const [prior] = await tx.select().from(roadmaps).where(scope).for("update");
+    if (!prior || (patch.config && patch.revision !== prior.revision)) return null;
+    const [updated] = await tx
+      .update(roadmaps)
+      .set({
+        name: patch.name,
+        config: patch.config,
+        updatedAt: new Date(),
+        revision: prior.revision + (patch.config ? 1 : 0),
+      })
+      .where(scope)
+      .returning();
+    const before = parseRoadmapConfig(prior.config);
+    const changes = (Object.keys(before) as (keyof RoadmapConfig)[]).flatMap((field) => {
+      if (!patch.config || JSON.stringify(before[field]) === JSON.stringify(patch.config[field])) return [];
+      return [
+        {
+          field,
+          from: field === "filters" ? undefined : before[field],
+          to: field === "filters" ? undefined : patch.config[field],
+        },
+      ];
+    });
+    await tx
+      .insert(auditLogs)
+      .values({
+        workspaceId,
+        userId,
+        entityId: id,
+        entityType: "roadmap",
+        action: "roadmap.updated",
+        metadata: {
+          changes,
+          revision: updated.revision,
+          ...(patch.name && { fromName: prior.name, toName: updated.name }),
+        },
+      });
+    return updated;
+  });
   return row ? hydrate(row, workspaceId) : null;
 }
 

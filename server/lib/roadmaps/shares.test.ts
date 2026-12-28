@@ -27,7 +27,7 @@ describe("roadmap shares", () => {
     const first = (await turnOnRoadmapShare(roadmapId, fx.a.workspaceId, fx.userId)).token;
     const second = (await turnOnRoadmapShare(roadmapId, fx.a.workspaceId, fx.userId)).token;
     expect(await findShareByToken(first)).toBeNull();
-    expect(await findShareByToken(second)).toEqual({ roadmapId, workspaceId: fx.a.workspaceId });
+    expect(await findShareByToken(second)).toMatchObject({ roadmapId, workspaceId: fx.a.workspaceId });
   });
 
   it("the stored hash is not the token", async () => {

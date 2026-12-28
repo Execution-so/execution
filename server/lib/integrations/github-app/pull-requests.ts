@@ -318,7 +318,8 @@ interface UnsortedPr {
 
 export type SuggestOutcome =
   | { status: "ok"; asked: number; unread: number; suggestions: PullRequestSuggestion[] }
-  | { status: "budget" };
+  | { status: "budget" }
+  | { status: "locked" };
 
 export const SORT_SYSTEM_PROMPT =
   "You sort GitHub pull requests under the Key Result whose number the work moves. Most pull requests move none of them: docs, session logs, plans, tests, CI, refactors, dependency bumps and work on other features stay unsorted. Link a pull request only when its title or branch names the same feature, product area or metric as the Key Result. A shared broad word, such as the product's or assistant's name, is not a match on its own. When in doubt, leave it out: a wrong link is worse than a missing one.";
@@ -330,7 +331,7 @@ export const SORT_SYSTEM_PROMPT =
  */
 export async function suggestKeyResults(workspaceId: string, userId: string): Promise<SuggestOutcome> {
   const budget = await checkTokenBudget(workspaceId);
-  if (!budget.allowed) return { status: "budget" };
+  if (!budget.allowed) return budget.locked ? { status: "locked" } : { status: "budget" };
 
   const [unsorted, live, counted] = await Promise.all([
     db

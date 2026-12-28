@@ -34,6 +34,8 @@ import privacyAuditRoutes from "./routes/privacy-audit";
 import githubAppRoutes, { githubCallbackRouter } from "./routes/github-app";
 import githubWebhookRoutes from "./routes/github-webhook";
 import controlPlaneRoutes from "./routes/control-plane";
+import agentMemberRoutes from "./routes/agent-members";
+import mcpRoutes from "./routes/mcp";
 import apiKeyRoutes from "./routes/api-keys";
 import sharedReportRoutes from "./routes/shared-reports";
 import sharedRoadmapRoutes from "./routes/shared-roadmaps";
@@ -107,6 +109,7 @@ export async function registerRoutes(
 
   // Workspace routes
   app.use("/api/workspaces", workspaceRoutes);
+  app.use("/api/workspaces", agentMemberRoutes);
   // Workspace Pace toggle (PATCH /:workspaceId/pace-enabled, owner/admin only)
   app.use("/api/workspaces", workspacesPaceRouter);
   // BYOK model key + model policy (admin only; the key is write-only)
@@ -179,6 +182,9 @@ export async function registerRoutes(
 
   // Control Plane API (versioned, API key auth)
   app.use("/api/v1/control-plane", controlPlaneRoutes);
+
+  // Remote MCP for agent members and workspace keys (API key auth)
+  app.use("/mcp", mcpRoutes);
 
   // API key management (JWT/session auth, admin-only)
   app.use("/api/workspaces/:workspaceId/api-keys", apiKeyRoutes);

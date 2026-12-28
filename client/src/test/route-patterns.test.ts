@@ -6,7 +6,7 @@ import { isCloud } from "@/test/test-utils";
 describe("get_current_focus route-patterns sync", () => {
   const repoRoot = path.resolve(__dirname, "../../../");
   // Routes live in App.tsx and, for paid pages, in the edition file.
-  const appTsx = ["client/src/App.tsx", "client/src/edition.tsx"]
+  const appTsx = ["client/src/App.tsx", "client/src/edition-shell.tsx"]
     .map((f) => fs.readFileSync(path.join(repoRoot, f), "utf-8"))
     .join("\n");
   const serverPatterns = fs.readFileSync(

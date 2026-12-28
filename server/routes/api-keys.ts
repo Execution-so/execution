@@ -1,8 +1,8 @@
 import { Router, Request, Response } from "express";
-import { randomBytes, createHash } from "crypto";
 import { z } from "zod";
 import { requireAuth, requireWorkspace, requireAdmin } from "../middleware/auth";
 import { requireFeature } from "../lib/billing/tier-guard";
+import { newApiKey } from "../lib/control-plane/new-api-key";
 import {
   createWorkspaceApiKey,
   getWorkspaceApiKeys,
@@ -29,12 +29,7 @@ router.post("/", async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const body = createKeySchema.parse(req.body);
 
-    // Generate raw key: gv_ + 32 random bytes as hex (64 chars)
-    const rawBytes = randomBytes(32);
-    const rawKey = `gv_${rawBytes.toString("hex")}`;
-    // key_prefix is varchar(12); 10 + "..." overflowed it, so creating a key always 500ed.
-    const keyPrefix = rawKey.substring(0, 9) + "...";
-    const keyHash = createHash("sha256").update(rawKey).digest("hex");
+    const { rawKey, keyPrefix, keyHash } = newApiKey();
 
     const apiKey = await createWorkspaceApiKey({
       workspaceId,

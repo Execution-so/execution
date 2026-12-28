@@ -22,6 +22,12 @@ if (typeof window !== "undefined" && !window.matchMedia) {
 
 // Hoisted shared mock — see client/src/test/framer-motion-mock.ts.
 // AnimatePresence in jsdom won't render exit children otherwise.
+const lockState = vi.hoisted(() => ({ locked: false }));
+vi.mock("@/edition", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/edition")>()),
+  useWorkspaceLocked: () => lockState.locked,
+}));
+
 vi.mock("framer-motion", async (importOriginal) => {
   const { buildFramerMotionMock } = await import("@/test/framer-motion-mock");
   return buildFramerMotionMock(await importOriginal());
@@ -392,6 +398,27 @@ describe("PaceChatWidget — workflow integration", () => {
     );
   });
 
+  // protects=the widget is off in a locked workspace, as the Pace page is (spec: widget and /pace);
+  // fails_when=the widget composer, chips or open(question) still send, and fail on a 402.
+  it("sends nothing and says why when the workspace's trial ended", async () => {
+    lockState.locked = true;
+    try {
+      vi.useFakeTimers();
+      const ref = createRef<PaceChatRef>();
+      renderWithProviders(<PaceChatWidget ref={ref} />, { withAuth: false });
+      act(() => ref.current!.open("Summarize Q3"));
+      act(() => vi.advanceTimersByTime(600));
+      vi.useRealTimers();
+      expect(screen.getByTestId("pace-widget-locked")).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/Pace is off until a plan is picked/)).toBeDisabled();
+      fireEvent.click(await screen.findByText(/what's at risk\?/i));
+      expect(__getStartWorkflowMock()).not.toHaveBeenCalled();
+    } finally {
+      lockState.locked = false;
+      vi.useRealTimers();
+    }
+  });
+
   it("F4 PR B: open(initialMessage) sends through the workflow stream", () => {
     vi.useFakeTimers();
     const ref = createRef<PaceChatRef>();
@@ -438,6 +465,21 @@ describe("PaceChatWidget — workspace switch (H21)", () => {
   beforeEach(() => {
     __resetMockState();
     __setWorkspace({ id: "ws-1", name: "Test Workspace" });
+  });
+
+  it("drops a queued roadmap briefing when switching workspaces", () => {
+    vi.useFakeTimers();
+    try {
+      const ref = createRef<PaceChatRef>();
+      const { rerender } = renderWithProviders(<PaceChatWidget ref={ref} />, { withAuth: false });
+      act(() => ref.current!.open("Brief me on these initiatives"));
+      __setWorkspace({ id: "ws-2", name: "Other Workspace" });
+      rerender(<PaceChatWidget ref={ref} />);
+      act(() => vi.advanceTimersByTime(600));
+      expect(__getStartWorkflowMock()).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closes the stream and forgets the conversationId when the workspace changes", () => {

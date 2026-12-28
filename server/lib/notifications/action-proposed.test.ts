@@ -17,7 +17,7 @@ import { createAgentAction } from "../../storage";
 
 const ws = randomUUID();
 const freeWs = randomUUID();
-const ids = { owner: randomUUID(), admin: randomUUID(), editor: randomUUID(), viewer: randomUUID(), mutedAdmin: randomUUID() };
+const ids = { owner: randomUUID(), admin: randomUUID(), editor: randomUUID(), viewer: randomUUID(), mutedAdmin: randomUUID(), agent: randomUUID() };
 const all = Object.values(ids);
 
 beforeAll(async () => {
@@ -26,14 +26,23 @@ beforeAll(async () => {
     { id: freeWs, name: "Free Co", slug: `free-${freeWs.slice(0, 8)}`, subscriptionTier: "free", plan: "free" },
   ]);
   await db.insert(users).values(
-    all.map((id) => ({ id, email: `${id}@example.test`, fullName: `User ${id.slice(0, 4)}`, status: "active" as const })),
+    all.map((id) => ({
+      id,
+      email: `${id}@example.test`,
+      fullName: id === ids.agent ? "Claude Code" : `User ${id.slice(0, 4)}`,
+      kind: id === ids.agent ? ("agent" as const) : ("person" as const),
+      status: "active" as const,
+    })),
   );
   await db.insert(workspaceMembers).values([
     { workspaceId: ws, userId: ids.owner, role: "owner" as const },
     { workspaceId: ws, userId: ids.admin, role: "admin" as const },
-    { workspaceId: ws, userId: ids.editor, role: "editor" as const },
+    // A person's inviter is not their sponsor: the viewer here must never be told.
+    { workspaceId: ws, userId: ids.editor, role: "editor" as const, invitedByUserId: ids.viewer },
     { workspaceId: ws, userId: ids.viewer, role: "viewer" as const },
     { workspaceId: ws, userId: ids.mutedAdmin, role: "admin" as const },
+    // An agent member the editor added: the editor is its sponsor.
+    { workspaceId: ws, userId: ids.agent, role: "editor" as const, invitedByUserId: ids.editor },
     { workspaceId: freeWs, userId: ids.owner, role: "owner" as const },
   ]);
   await db.insert(notificationPreferences).values({
@@ -75,6 +84,24 @@ describe("a proposed agent action", () => {
     // lands in the next test.
     await vi.waitFor(() => expect(sendEmail).toHaveBeenCalledTimes(2));
     expect(sendEmail.mock.calls.map((c) => c[0]).sort()).toEqual([`${ids.owner}@example.test`, `${ids.admin}@example.test`].sort());
+  });
+
+  // fails_when=an agent's proposal reads as Pace's, or its sponsor (an editor) is not told
+  it("names the agent that proposed it and tells its sponsor too", async () => {
+    const action = await createAgentAction({
+      workspaceId: ws,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      initiatedByUserId: ids.agent,
+      actionType: "auto_checkin",
+      actionPayload: { keyResultId: "kr", currentValue: 3 },
+    });
+    expect(await noticesFor(action.id)).toEqual([ids.owner, ids.admin, ids.editor].sort());
+    const [row] = await db.select().from(notifications).where(eq(notifications.relatedEntityId, action.id)).limit(1);
+    expect(row.title).toBe("Claude Code proposed an automatic check-in");
+    await vi.waitFor(() => expect(sendEmail).toHaveBeenCalledTimes(3));
+    expect(sendEmail.mock.calls.map((c) => c[1])).toEqual(Array(3).fill("Claude Code proposed an automatic check-in"));
+    // sendEmail takes the render promise and awaits it.
+    expect(await (sendEmail.mock.calls[0] as unknown[])[2]).toContain("Claude Code proposed");
   });
 
   // fails_when=an admin who asked Pace is told about their own proposal

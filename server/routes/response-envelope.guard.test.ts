@@ -7,8 +7,8 @@
  *
  * KNOWN is the whole list of bodies left bare on purpose: callers we do not
  * own (Slack, GitHub webhooks, OAuth setup errors), the privacy export file,
- * the token refresh the client reads before anything else, and the public
- * beta stats. A new bare body fails here; so does a stale entry.
+ * the token refresh the client reads before anything else, the public
+ * beta stats, and remote MCP (/mcp), whose clients read JSON-RPC errors. A new bare body fails here; so does a stale entry.
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -19,6 +19,11 @@ const KNOWN = [
   "beta.ts: { joined, spotsLeft, totalSpots: BETA_TOTAL_SPOTS }",
   "beta.ts: { joined: 0, spotsLeft: BETA_TOTAL_SPOTS, totalSpots: BETA_TOTAL_SPOTS }",
   "github-auth.ts: { error: \"GitHub OAuth not configured\" }",
+  // MCP answers a locked workspace in JSON-RPC, as mcp.ts does (trial end lock, D8).
+  "../middleware/api-key-auth.ts: { jsonrpc: \"2.0\", error: { code: -32001, message: TRIAL_ENDED_MESSAGE }, id: null }",
+  "mcp.ts: { jsonrpc: \"2.0\", error: { code: -32000, message: \"Content-Type must be application/json\" }, id: nul",
+  "mcp.ts: { jsonrpc: \"2.0\", error: { code: -32600, message: \"Batch requests are not supported\" }, id: null }",
+  "mcp.ts: { jsonrpc: \"2.0\", error: { code: -32603, message: \"Internal server error\" }, id: null }",
   "github-webhook.ts: { accepted: false, reason: \"queue full\" }",
   "github-webhook.ts: { accepted: true }",
   "github-webhook.ts: { error: \"invalid signature\" }",

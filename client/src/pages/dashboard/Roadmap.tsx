@@ -1,3 +1,8 @@
+import { ReviewButton } from "@/components/roadmap/RoadmapReview";
+import { usePersonalViews, usePlanningBoard } from "@/hooks/use-roadmap-planning";
+import { PersonalFilters, filterWork } from "@/components/roadmap/PersonalFilters";
+import type { PersonalFilters as FilterValues } from "@shared/roadmap-planning";
+import { STATUS_LABELS } from "@/components/roadmap/bar-styling";
 import { ChevronRight, ListFilter, ListTree } from "lucide-react";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { Link, useLocation, useRoute, useSearch } from "wouter";
@@ -15,16 +20,28 @@ import {
   type RoadmapSwimLane,
 } from "@/hooks/use-api";
 import { useRoadmap, useRenameRoadmap } from "@/hooks/use-roadmaps";
-import { parseRoadmapConfig, type RemovedFilterIds } from "@shared/roadmaps";
+import { parseRoadmapConfig, type RoadmapConfig, type RemovedFilterIds } from "@shared/roadmaps";
 import { initiativeStatusEnum } from "@shared/schema";
-import { buildRoadmapRows, withoutRemovedId, type RoadmapRow, type RoadmapRowsContext } from "@/components/roadmap/roadmap-rows";
+import {
+  buildRoadmapRows,
+  withoutRemovedId,
+  type RoadmapRow,
+  type RoadmapRowsContext,
+} from "@/components/roadmap/roadmap-rows";
 import { useRoadmapAutosave } from "@/components/roadmap/use-roadmap-autosave";
 import { useCollapsedRows } from "@/components/roadmap/use-collapsed-rows";
 import { RoadmapScopeLine } from "@/components/roadmap/RoadmapScopeLine";
 import { RoadmapConfigurePanel, RoadmapSaveError } from "@/components/roadmap/RoadmapConfigurePanel";
 import { RoadmapInitiativePanel } from "@/components/roadmap/RoadmapInitiativePanel";
 import { useRoadmapPanel } from "@/components/roadmap/use-roadmap-panel";
-import { canMoveRows, createPrefill, rowMovePayload, sendUndo, undoPayload, type MoveBefore } from "@/components/roadmap/row-actions";
+import {
+  canMoveRows,
+  createPrefill,
+  rowMovePayload,
+  sendUndo,
+  undoPayload,
+  type MoveBefore,
+} from "@/components/roadmap/row-actions";
 import { RoadmapRowMoveDialog, type RowMoveChange } from "@/components/roadmap/RoadmapRowMoveDialog";
 import { isInitiativeSyncLocked } from "@/lib/sync-locked";
 import type { InitiativeStatus } from "@/components/roadmap/board-columns";
@@ -72,7 +89,6 @@ import {
   KR_LANE_HEADER_HEIGHT,
   INITIATIVE_ROW_HEIGHT,
   LEFT_WIDTH_DESKTOP,
-  LEFT_WIDTH_MOBILE,
   WEEK_COL_WIDTH,
   MONTH_COL_WIDTH,
   QUARTER_COL_WIDTH,
@@ -167,23 +183,94 @@ const dateRange = (start: string, end: string) => `${formatMarkerDate(start)} - 
 /** Keyed by the route id: local state and a pending autosave never carry to the next roadmap. */
 export default function Roadmap() {
   const [, params] = useRoute("/roadmap/:id");
-  return <RoadmapPage key={params?.id ?? "default"} />;
+  const { currentWorkspace, user } = useAuth();
+  return <RoadmapPage key={[currentWorkspace?.id, user?.id, params?.id].join("/")} />;
 }
 
 function RoadmapPage() {
-  const { currentWorkspace, activeTeamId, workspaceTeams } = useAuth();
+  const { currentWorkspace, activeTeamId, workspaceTeams, user } = useAuth();
+  const [frameRef, frame] = useResizeObserver<HTMLDivElement>();
+  const agenda = frame.width > 0 && frame.width < 620;
+  const query = new URLSearchParams(useSearch());
+  const mine = query.has("mine");
+  const personalId = query.get("personal");
+  const { list: personalViews } = usePersonalViews();
+  const [localFilters, setLocalFilters] = useState<FilterValues | null>(null);
   const [, setLocation] = useLocation();
   const [, params] = useRoute("/roadmap/:id");
   const routeId = params?.id ?? "default";
   const wantsRename = new URLSearchParams(useSearch()).get("rename") === "1";
   const wsId = currentWorkspace?.id ?? "";
   // Same rule as the PATCH routes' requireEditor.
-  const canEdit = currentWorkspace?.role !== "viewer";
+  const canEdit = !!currentWorkspace?.role && currentWorkspace.role !== "viewer";
 
   // --- The saved roadmap and its config (one save path, R8) ----------------
   const roadmapQ = useRoadmap(routeId);
   const saved = roadmapQ.data;
-  const { config, setConfig, status, retry } = useRoadmapAutosave(saved?.id ?? "", saved?.config ?? DEFAULT_CONFIG);
+  const {
+    config: synced,
+    setConfig: persist,
+    status,
+    retry,
+    conflict,
+    discardConflict,
+  } = useRoadmapAutosave(saved?.id ?? "", saved?.config ?? DEFAULT_CONFIG, saved?.revision);
+  const [draft, setDraft] = useState<{ config: RoadmapConfig; revision: number } | null>(null);
+  const config = draft?.config ?? synced;
+  const setConfig = (next: RoadmapConfig) => {
+    setDraft({ config: next, revision: draft?.revision ?? saved?.revision ?? 0 });
+  };
+  useEffect(() => {
+    if (!draft && status !== "saving" && status !== "error") return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [draft, status]);
+  const pendingActions = conflict ? (
+    <div role="alert" className="alert-drift mb-3">
+      Someone changed this roadmap. Your edits are still shown here and have not been saved.
+      <button
+        className="btn btn-line mt-2"
+        onClick={() => {
+          void roadmapQ.refetch().then((result) => {
+            if (result.isError) return toast.error(roadmapCopy.page.loadFailed);
+            setDraft(null);
+            discardConflict();
+          });
+        }}
+      >
+        Discard my edits and reload
+      </button>
+    </div>
+  ) : draft && canEdit ? (
+    <div className="flex flex-wrap gap-2 items-center my-3" role="group" aria-label="Unsaved roadmap settings">
+      <span className="caption">Preview only · Personal filters stay private.</span>
+      {saved?.shared &&
+        (config.groupBy !== saved.config.groupBy ||
+          config.colorBy !== saved.config.colorBy ||
+          config.card.progress !== saved.config.card.progress) && (
+          <p className="caption">
+            These display changes will hide work on the public link until you review and create a new link.
+          </p>
+        )}
+      <button
+        disabled={status === "saving"}
+        className="btn btn-ink btn-sm"
+        onClick={() => {
+          persist(config, draft.revision);
+          setDraft(null);
+        }}
+      >
+        Save for everyone
+      </button>
+      <button className="btn btn-line btn-sm" onClick={() => setDraft(null)}>
+        Discard
+      </button>
+    </div>
+  ) : null;
   const removed = saved?.removed ?? NO_REMOVED;
   // Kanban or Now, Next, Later draws the board in place of the timeline; null while loading or on a timeline.
   const boardView = saved && saved.viewType !== "timeline" ? saved.viewType : null;
@@ -223,9 +310,60 @@ function RoadmapPage() {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [collapsedRows, toggleLane] = useCollapsedRows(saved?.id ?? routeId, config.groupBy);
 
-  const rawSwimLanes = roadmapData?.swimLanes ?? NO_LANES;
-  const rawUndated = roadmapData?.undatedInitiatives ?? NO_INITIATIVES;
-  const topLevelPlans = roadmapData?.topLevelPlans ?? NO_PLANS;
+  const sourceLanes = roadmapData?.swimLanes ?? NO_LANES;
+  const personalView = personalViews.data?.find((v) => v.id === personalId && v.roadmapId === saved?.id);
+  const personal = useMemo(
+    () => localFilters ?? personalView?.filters ?? (mine ? { mine: true } : {}),
+    [localFilters, personalView, mine],
+  );
+  const unavailablePersonal = !!personalId && !personalView && !localFilters;
+  const activePersonal = Object.values(personal).some(Boolean);
+  const selected = useMemo(
+    () =>
+      filterWork(
+        sourceLanes,
+        roadmapData?.unlinkedInitiatives ?? [],
+        roadmapData?.dependencies ?? [],
+        personal,
+        user?.id ?? "",
+      ),
+    [sourceLanes, roadmapData, personal, user?.id],
+  );
+  const rawSwimLanes = unavailablePersonal ? NO_LANES : selected.lanes;
+  const unlinked = unavailablePersonal ? NO_INITIATIVES : selected.unlinked;
+  const totalCount = new Set(
+    [
+      ...sourceLanes.flatMap((l) => l.initiatives),
+      ...(roadmapData?.unlinkedInitiatives ?? []),
+      ...(roadmapData?.undatedInitiatives ?? []),
+    ].map((i) => i.id),
+  ).size;
+  const { board: planning } = usePlanningBoard(wsId);
+  const milestones = useMemo(
+    () =>
+      planning.data?.items.flatMap((i) =>
+        i.kind === "milestone" ? [{ id: "milestone-" + i.id, name: i.title, timePeriodEnd: i.date }] : [],
+      ) ?? [],
+    [planning.data],
+  );
+
+  const rawUndated = useMemo(
+    () =>
+      unavailablePersonal
+        ? NO_INITIATIVES
+        : filterWork(
+            [],
+            roadmapData?.undatedInitiatives ?? NO_INITIATIVES,
+            roadmapData?.dependencies ?? [],
+            personal,
+            user?.id ?? "",
+          ).unlinked,
+    [unavailablePersonal, roadmapData, personal, user?.id],
+  );
+  const topLevelPlans = useMemo(
+    () => [...(roadmapData?.topLevelPlans ?? NO_PLANS), ...milestones],
+    [roadmapData?.topLevelPlans, milestones],
+  );
 
   const currentYear = new Date().getFullYear();
 
@@ -237,7 +375,7 @@ function RoadmapPage() {
   );
 
   // Rows after the saved filters and grouping (D13), all in buildRoadmapRows.
-  const { rows: allRows, visibleCount } = useMemo(
+  const { rows: allRows } = useMemo(
     () => buildRoadmapRows(rawSwimLanes, config, ctx, removed),
     [rawSwimLanes, config, ctx, removed],
   );
@@ -271,12 +409,11 @@ function RoadmapPage() {
 
   // Headline sentence (G12): "<N> initiatives across <range>." N counts every
   // initiative in the rows on the board (after filters and the inactive toggle).
-  const initiativeCount = useMemo(
-    () => rows.reduce((sum, row) => sum + row.initiatives.length, 0),
-    [rows],
-  );
+  const initiativeCount = useMemo(() => rows.reduce((sum, row) => sum + row.initiatives.length, 0), [rows]);
   const rangeText = useMemo(() => formatRoadmapRange(rows), [rows]);
-  const headline = `${initiativeCount} initiatives across ${rangeText}.`;
+  const headline = agenda
+    ? `${initiativeCount} ${initiativeCount === 1 ? "initiative" : "initiatives"} on the agenda.`
+    : `${initiativeCount} ${initiativeCount === 1 ? "initiative" : "initiatives"} across ${rangeText}.`;
 
   // An initiative's Key Result comes from its lane: roadmap-data sends no keyResultIds (C1).
   const { keyResultTitles, keyResultIdOf } = useMemo(() => {
@@ -298,7 +435,11 @@ function RoadmapPage() {
       boardView
         ? buildRoadmapRows(rawSwimLanes, { ...config, groupBy: "none" }, ctx, removed)
             .rows.flatMap((r) => r.initiatives)
-            .map((i) => ({ ...i, keyResultId: keyResultIdOf.get(i.id) ?? "", keyResultTitle: keyResultTitles.get(i.id) ?? null }))
+            .map((i) => ({
+              ...i,
+              keyResultId: keyResultIdOf.get(i.id) ?? "",
+              keyResultTitle: keyResultTitles.get(i.id) ?? null,
+            }))
         : [],
     [boardView, rawSwimLanes, config, ctx, removed, keyResultTitles, keyResultIdOf],
   );
@@ -318,7 +459,12 @@ function RoadmapPage() {
     } else {
       const dated = cards as Dated[];
       const count = (col: string) => dated.filter((i) => nnlColumnOf(i, today) === col).length;
-      headline = roadmapCopy.board.headlineNnl(count("now"), count("next"), count("later"), dated.filter((i) => isOverdue(i, today)).length);
+      headline = roadmapCopy.board.headlineNnl(
+        count("now"),
+        count("next"),
+        count("later"),
+        dated.filter((i) => isOverdue(i, today)).length,
+      );
     }
     return { viewType: boardView, cards, shown, hidden: cards.length - shown, headline };
   }, [boardView, boardInitiatives, config.filters.statuses, today]);
@@ -333,14 +479,24 @@ function RoadmapPage() {
         : null,
     [config.colorBy, ctx.teams],
   );
-  const teamsInView = useMemo(() => {
+  const visibleWork = useMemo(() => {
     // A board's legend names only the teams of the cards it shows, not of the finished ones it hides.
     const inView = board
-      ? board.cards.filter((c) => boardShows(board.viewType, { status: c.status, startDate: c.startDate ?? "" }, config.filters.statuses, today))
+      ? board.cards.filter((c) =>
+          boardShows(
+            board.viewType,
+            { status: c.status, startDate: c.startDate ?? "" },
+            config.filters.statuses,
+            today,
+          ),
+        )
       : rows.flatMap((r) => r.initiatives);
-    const ids = new Set(inView.map((i) => i.teamId));
+    return inView;
+  }, [board, rows, config.filters.statuses, today]);
+  const teamsInView = useMemo(() => {
+    const ids = new Set(visibleWork.map((i) => i.teamId));
     return ctx.teams.filter((t) => ids.has(t.id)).map((t) => ({ ...t, color: teamColors?.get(t.id) ?? t.color }));
-  }, [board, rows, ctx.teams, teamColors, config.filters.statuses, today]);
+  }, [visibleWork, ctx.teams, teamColors]);
 
   // Build a fast lookup: initiativeIds with at least one HIGH-severity drift finding.
   const driftedInitiativeIds = useMemo(() => {
@@ -357,10 +513,13 @@ function RoadmapPage() {
   );
   const columns = useMemo(() => generateColumns(range, viewMode), [range, viewMode]);
   const columnWidth =
-    viewMode === "week" ? WEEK_COL_WIDTH
-    : viewMode === "month" ? MONTH_COL_WIDTH
-    : viewMode === "quarter" ? QUARTER_COL_WIDTH
-    : YEAR_COL_WIDTH;
+    viewMode === "week"
+      ? WEEK_COL_WIDTH
+      : viewMode === "month"
+        ? MONTH_COL_WIDTH
+        : viewMode === "quarter"
+          ? QUARTER_COL_WIDTH
+          : YEAR_COL_WIDTH;
   const todayPx = useMemo(() => computeTodayPosition(columns, columnWidth), [columns, columnWidth]);
   const todayColIndex = useMemo(() => findTodayColumnIndex(columns), [columns]);
 
@@ -379,7 +538,7 @@ function RoadmapPage() {
 
     const markers: PlanMarker[] = [];
     for (const [dateStr, plans] of Array.from(byDate)) {
-      const d = new Date(dateStr);
+      const d = parseDateOnly(dateStr);
       if (d < timelineStart || d > timelineEnd) continue;
       markers.push({
         date: dateStr,
@@ -534,10 +693,14 @@ function RoadmapPage() {
     const { startDate, endDate } = base.before;
     if (dates && (dates.startDate !== startDate || dates.endDate !== endDate)) {
       Object.assign(payload, dates);
-      changes.push({ label: roadmapCopy.rowMove.fields.dates, from: dateRange(startDate, endDate), to: dateRange(dates.startDate, dates.endDate) });
+      changes.push({
+        label: roadmapCopy.rowMove.fields.dates,
+        from: dateRange(startDate, endDate),
+        to: dateRange(dates.startDate, dates.endDate),
+      });
     }
     // An initiative already in the target row carries the new owner's name.
-    const ownerName = payload.ownerId ? to.initiatives[0]?.ownerName ?? null : undefined;
+    const ownerName = payload.ownerId ? (to.initiatives[0]?.ownerName ?? null) : undefined;
     return { ...base, payload, ownerName, changes };
   }
 
@@ -556,7 +719,11 @@ function RoadmapPage() {
         // P5: the response has no link field; the move knows it. No initiative back: no Undo, never an empty expected.
         const after = res.initiative && { ...res.initiative, keyResultId: payload.keyResultId ?? before.keyResultId };
         const undo = undoPayload(before, payload);
-        const notice = { id, at: refetches ? Date.now() : 0, undo: after && (() => void sendUndo(saveQueue, id, undo, after)) };
+        const notice = {
+          id,
+          at: refetches ? Date.now() : 0,
+          undo: after && (() => void sendUndo(saveQueue, id, undo, after)),
+        };
         setMovedNotices((list) => [...list.filter((n) => n.id !== id), notice]);
       },
       // A 400 or 403 says why, as the panel does; anything else is worth another try.
@@ -577,7 +744,7 @@ function RoadmapPage() {
 
   // R2: while a drag is over another row, the live region names it (DS15).
   const dragTargetKey = dragHelpers.dragState?.targetRowKey ?? null;
-  const dragTargetTitle = dragTargetKey ? rows.find((r) => r.key === dragTargetKey)?.title ?? null : null;
+  const dragTargetTitle = dragTargetKey ? (rows.find((r) => r.key === dragTargetKey)?.title ?? null) : null;
   const dragBadgeRef = useRef("");
   useEffect(() => {
     if (dragTargetTitle) setAnnouncement((dragBadgeRef.current = roadmapCopy.rowMove.dragBadge(dragTargetTitle)));
@@ -692,10 +859,7 @@ function RoadmapPage() {
   useEffect(() => {
     pickDependencyRef.current = pickDependency;
   });
-  const onPickDependency = useCallback(
-    (id: string, title: string) => pickDependencyRef.current(id, title),
-    [],
-  );
+  const onPickDependency = useCallback((id: string, title: string) => pickDependencyRef.current(id, title), []);
 
   // --- The initiative side panel (DS4, DS8, DS9, DS13) ----------------------
 
@@ -703,7 +867,14 @@ function RoadmapPage() {
   const isShownInView = (id: string) =>
     board
       ? board.cards.some(
-          (c) => c.id === id && boardShows(board.viewType, { status: c.status, startDate: c.startDate ?? "" }, config.filters.statuses, today),
+          (c) =>
+            c.id === id &&
+            boardShows(
+              board.viewType,
+              { status: c.status, startDate: c.startDate ?? "" },
+              config.filters.statuses,
+              today,
+            ),
         )
       : rows.some((r) => r.initiatives.some((i) => i.id === id)) || undatedInitiatives.some((i) => i.id === id);
 
@@ -751,10 +922,16 @@ function RoadmapPage() {
     if (!refetchFailed && (roadmapDataQ.dataUpdatedAt < added.at || !ready)) return;
     setAdded(null);
     if (refetchFailed || isShownInView(added.id)) toast.success(roadmapCopy.panel.added);
-    else toast.success(roadmapCopy.panel.addedHidden, { action: { label: roadmapCopy.panel.editFilters, onClick: openConfigure } });
+    else
+      toast.success(roadmapCopy.panel.addedHidden, {
+        action: { label: roadmapCopy.panel.editFilters, onClick: openConfigure },
+      });
   });
   function onCreated(created: { id: string }) {
-    panelApi.replace({ kind: "view", initiativeId: created.id }, { initiativeId: created.id, rowKey: panelApi.createRowKey ?? undefined });
+    panelApi.replace(
+      { kind: "view", initiativeId: created.id },
+      { initiativeId: created.id, rowKey: panelApi.createRowKey ?? undefined },
+    );
     setAdded({ id: created.id, at: Date.now() });
     void roadmapDataQ.refetch();
   }
@@ -772,10 +949,7 @@ function RoadmapPage() {
   } | null>(null);
 
   // The dragColumns shape mirrors what useDragTimeline receives.
-  const dragColumns = useMemo(
-    () => columns.map((c) => ({ key: c.key, start: c.start, end: c.end })),
-    [columns],
-  );
+  const dragColumns = useMemo(() => columns.map((c) => ({ key: c.key, start: c.start, end: c.end })), [columns]);
 
   function onScheduleDragStart(initiativeId: string, krId: string, clientX: number) {
     // Auto-expand the target KR lane if it's collapsed.
@@ -868,13 +1042,13 @@ function RoadmapPage() {
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container || todayPx === null) return;
-    const key = `${routeId}:${viewMode}`;
+    const key = `${routeId}:${viewMode}:${frame.width}`;
     if (scrolledToToday.current?.el === container && scrolledToToday.current.key === key) return;
     scrolledToToday.current = { el: container, key };
     const containerWidth = container.clientWidth;
-    const targetScroll = LEFT_WIDTH_DESKTOP + todayPx - containerWidth / 3;
+    const targetScroll = todayPx - Math.max(0, containerWidth - LEFT_WIDTH_DESKTOP) / 3;
     container.scrollLeft = Math.max(0, targetScroll);
-  }, [todayPx, viewMode, isLoading, routeId]);
+  }, [todayPx, viewMode, isLoading, routeId, frame.width, agenda, hasLanes]);
 
   const totalColumnsWidth = columns.length * columnWidth;
   const totalWidth = LEFT_WIDTH_DESKTOP + totalColumnsWidth;
@@ -925,8 +1099,11 @@ function RoadmapPage() {
 
   // D9: copy the in-app URL; if the clipboard refuses, show it selected for a manual copy.
   const [linkFallback, setLinkFallback] = useState(false);
+  const sharedLocation = new URL(window.location.href);
+  sharedLocation.searchParams.delete("personal");
+  sharedLocation.searchParams.delete("mine");
   function copyLink() {
-    const href = window.location.href;
+    const href = sharedLocation.href;
     Promise.resolve()
       .then(() => navigator.clipboard.writeText(href))
       .then(
@@ -945,7 +1122,9 @@ function RoadmapPage() {
     <TopbarSlot>
       <div className="flex items-center gap-2" style={{ font: "450 var(--step--1)/1 var(--sans)" }}>
         <Link href="/roadmap" asChild>
-          <a href="/roadmap" className="crumb">{roadmapCopy.page.crumb}</a>
+          <a href="/roadmap" className="crumb">
+            {roadmapCopy.page.crumb}
+          </a>
         </Link>
         <ChevronRight size={14} className="crumb" aria-hidden="true" />
         <span aria-current="page" className="crumb" style={{ fontWeight: 500 }}>
@@ -983,7 +1162,7 @@ function RoadmapPage() {
           totals were small enough not to trigger). clip, not hidden:
           hidden would make this a scroll container that never scrolls, and
           the docked side panel's sticky would hold to it, not the page (F2). */}
-      <div style={{ minWidth: 0, maxWidth: "100%", overflowX: "clip" }}>
+      <div ref={frameRef} style={{ minWidth: 0, maxWidth: "100%", overflowX: "clip" }}>
         {crumbs}
 
         <Popover open={linkFallback} onOpenChange={setLinkFallback}>
@@ -992,7 +1171,7 @@ function RoadmapPage() {
               <RoadmapHeader
                 eyebrow={boardView ? roadmapCopy.list.views[boardView] : rangeText}
                 title={board?.headline ?? headline}
-                view={boardView || roadmapQ.isPending ? undefined : viewMode}
+                view={agenda || boardView || roadmapQ.isPending ? undefined : viewMode}
                 onViewChange={setViewMode}
                 name={saved?.name ?? ""}
                 canRename={canEdit && !!saved}
@@ -1001,15 +1180,40 @@ function RoadmapPage() {
                   rename.mutate({ id: saved.id, name }, { onError: () => toast.error(roadmapCopy.list.failed) })
                 }
                 autoFocusName={wantsRename && !!saved}
+                onAdd={
+                  canEdit && (hasRawData || activePersonal || unlinked.length > 0)
+                    ? () =>
+                        panelApi.open({
+                          kind: "create",
+                          prefill: {
+                            teamId: config.filters.teamIds?.length === 1 ? config.filters.teamIds[0] : undefined,
+                            ownerId:
+                              personal.owner ??
+                              (config.filters.ownerIds?.length === 1 ? config.filters.ownerIds[0] : undefined),
+                            keyResultId: personal.keyResult,
+                            planId: config.filters.planIds?.length === 1 ? config.filters.planIds[0] : undefined,
+                            status: config.filters.statuses?.length === 1 ? config.filters.statuses[0] : undefined,
+                          },
+                          rowTitle: saved?.name ?? roadmapCopy.title,
+                        })
+                    : undefined
+                }
                 onCopyLink={copyLink}
                 shareSlot={
-                  saved && (
-                    <RoadmapSharePanel key={saved.id} roadmap={saved} canEdit={canEdit} saveStatus={status} teamScoped={!!switcherTeamName} />
+                  saved &&
+                  !draft && (
+                    <RoadmapSharePanel
+                      key={saved.id}
+                      roadmap={saved}
+                      canEdit={canEdit}
+                      saveStatus={status}
+                      teamScoped={!!switcherTeamName}
+                    />
                   )
                 }
                 configureSlot={
                   <>
-                    {!boardView && depsToggle}
+                    {!boardView && !agenda && depsToggle}
                     {saved && (
                       <button
                         ref={configureRef}
@@ -1021,7 +1225,7 @@ function RoadmapPage() {
                         {roadmapCopy.configure.button}
                       </button>
                     )}
-                    {!configOpen && <RoadmapSaveError status={status} onRetry={retry} />}
+                    {!configOpen && !conflict && !draft && <RoadmapSaveError status={status} onRetry={retry} />}
                   </>
                 }
               />
@@ -1029,24 +1233,99 @@ function RoadmapPage() {
           </PopoverAnchor>
           <PopoverContent align="end" className="w-80">
             <div className="field">
-              <label className="label" htmlFor="roadmap-link-field">{roadmapCopy.page.linkLabel}</label>
+              <label className="label" htmlFor="roadmap-link-field">
+                {roadmapCopy.page.linkLabel}
+              </label>
               <input
                 id="roadmap-link-field"
                 className="input"
                 readOnly
-                value={window.location.href}
+                value={sharedLocation.href}
                 onFocus={(e) => e.currentTarget.select()}
               />
             </div>
           </PopoverContent>
         </Popover>
 
+        <div className="mb-3 flex flex-wrap gap-3 items-center">
+          {saved && ready && !panel && (
+            <ReviewButton
+              ws={wsId}
+              canEdit={canEdit}
+              name={saved.name}
+              roadmapId={saved.id}
+              ids={visibleWork.map((i) => i.id)}
+            />
+          )}
+          <Link className="caption underline" href="/roadmap/planning">
+            Priorities and milestones
+          </Link>
+          {boardView === "now_next_later" && (
+            <span className="caption">
+              Next covers the coming 90 days. Moving a card here reschedules it. Use Priorities for ideas without dates.
+            </span>
+          )}
+        </div>
+        {!configOpen && pendingActions}
+        {saved && (
+          <PersonalFilters
+            lanes={sourceLanes}
+            unlinked={roadmapData?.unlinkedInitiatives ?? []}
+            roadmapId={saved.id}
+            value={personal}
+            set={setLocalFilters}
+          />
+        )}
+        {unavailablePersonal && (
+          <p role="status">
+            {personalViews.isPending ? "Loading personal view…" : "Personal view unavailable."}{" "}
+            <button className="btn btn-line" onClick={() => setLocalFilters({})}>
+              Return to shared view
+            </button>
+          </p>
+        )}
+        {unlinked.length > 0 && (
+          <details className="card p-3 mb-4">
+            <summary className="cursor-pointer">Needs a Key Result · {unlinked.length}</summary>
+            <p className="caption my-2">
+              Outside this roadmap’s rows and public links.{" "}
+              {canEdit ? "Open an initiative to link it." : "An editor can link these initiatives."}
+            </p>
+            {unlinked.map((i) => (
+              <button key={i.id} className="block py-2 underline text-left" onClick={() => onOpenInitiative(i.id)}>
+                {i.title}
+              </button>
+            ))}
+          </details>
+        )}
+        {planning.isError && (
+          <p className="caption">
+            Milestones could not load.{" "}
+            <button className="underline" onClick={() => planning.refetch()}>
+              Try again
+            </button>
+          </p>
+        )}
+        {milestones.length > 0 && (
+          <details className="mb-4">
+            <summary className="caption cursor-pointer">Workspace milestones · {milestones.length}</summary>
+            {milestones
+              .slice()
+              .sort((a, b) => a.timePeriodEnd.localeCompare(b.timePeriodEnd))
+              .map((m) => (
+                <p className="py-1 break-words" key={m.id}>
+                  {m.timePeriodEnd} · {m.name}
+                </p>
+              ))}
+          </details>
+        )}
         {saved && (
           <RoadmapScopeLine
             teamName={switcherTeamName}
             config={config}
             removed={removed}
-            visibleCount={board ? board.shown : visibleCount}
+            visibleCount={board ? board.shown : initiativeCount}
+            totalCount={totalCount}
             hiddenInactiveCount={board || showInactive ? 0 : inactiveRows.size}
             onRemoveId={canEdit ? (kind, id) => setConfig(withoutRemovedId(config, kind, id)) : undefined}
             colorBy={config.colorBy}
@@ -1054,128 +1333,182 @@ function RoadmapPage() {
             // Every card hidden: the board area alone names it and offers Show them (Ruling E).
             hiddenFinishedCount={board && board.shown > 0 ? board.hidden : 0}
             onShowFinished={board && board.shown > 0 ? showFinished : undefined}
-            showStatusLegend={!board}
+            showStatusLegend={!board && !agenda}
           />
         )}
 
-        {ready && hasRawData && !boardView && <RoadmapTipStrip />}
+        {ready && hasRawData && !boardView && !agenda && <RoadmapTipStrip />}
 
         {/* D4 partial: the timeline still shows without drift tags. A gated feature is not a failure. */}
-        {driftQ.isError && !driftQ.isFeatureGated && (
-          <p className="caption mb-3">{roadmapCopy.page.driftFailed}</p>
-        )}
+        {driftQ.isError && !driftQ.isFeatureGated && <p className="caption mb-3">{roadmapCopy.page.driftFailed}</p>}
 
         {/* Keyboard edits announce here; the dependency prompt also shows while it waits. */}
-        <p
-          aria-live="polite"
-          data-testid="roadmap-announcer"
-          className={linkFrom ? "py-2 text-(--ink-2)" : "sr-only"}
-        >
+        <p aria-live="polite" data-testid="roadmap-announcer" className={linkFrom ? "py-2 text-(--ink-2)" : "sr-only"}>
           {announcement}
         </p>
 
-      {/* The board and, on desktop, the Configure aside beside it (D14). */}
-      <div className="flex items-start gap-4">
-      <div className="min-w-0 flex-1">
-      {/* Loading */}
-      {/* Until the saved roadmap says which view it is, show no skeleton: either shape could be wrong. */}
-      {isLoading && !loadFailed && !roadmapQ.isPending && (boardView ? <RoadmapBoardLoading viewType={boardView} /> : <RoadmapLoading />)}
+        {/* The board and, on desktop, the Configure aside beside it (D14). */}
+        <div className="flex items-start gap-4">
+          <div className="min-w-0 flex-1">
+            {/* Loading */}
+            {/* Until the saved roadmap says which view it is, show no skeleton: either shape could be wrong. */}
+            {isLoading &&
+              !loadFailed &&
+              !roadmapQ.isPending &&
+              (boardView ? <RoadmapBoardLoading viewType={boardView} /> : <RoadmapLoading />)}
 
-      {/* Load error: never the empty message, never rows with raw ids. */}
-      {loadFailed && (
-        <div className="alert-drift">
-          <p>{roadmapCopy.page.loadFailed}</p>
-          <button type="button" className="btn btn-line btn-sm mt-2" onClick={retryLoad}>
-            {roadmapCopy.page.retry}
-          </button>
-        </div>
-      )}
-
-      {/* Empty state - Pace-voiced */}
-      {ready && (board ? board.cards.length === 0 : !hasData) && (
-        <div className="card" style={{ padding: 12 }}>
-          {!board && inactiveRows.size > 0 ? (
-            // Every row folded: the inactive toggle lives inside the board,
-            // so offer it here or the rows are unreachable.
-            <EmptyState
-              icon={ListTree}
-              title={roadmapCopy.empty.allInactive.title}
-              description={roadmapCopy.empty.allInactive.description}
-              primaryCTA={{
-                label: roadmapCopy.inactive.show(inactiveRows.size),
-                onClick: () => setShowInactive(true),
-              }}
-            />
-          ) : filtersActive && hasRawData ? (
-            <EmptyState
-              icon={ListFilter}
-              title={roadmapCopy.empty.noFilterMatches.title}
-              description={
-                switcherTeamName
-                  ? `${roadmapCopy.empty.noFilterMatches.description} ${roadmapCopy.page.teamSwitcher(switcherTeamName)}`
-                  : roadmapCopy.empty.noFilterMatches.description
-              }
-              primaryCTA={
-                canEdit
-                  ? {
-                      label: roadmapCopy.empty.noFilterMatches.primaryCTA.label,
-                      onClick: () => setConfig({ ...config, filters: {} }),
-                    }
-                  : undefined
-              }
-            />
-          ) : (
-            <EmptyState
-              icon={ListTree}
-              title={roadmapCopy.empty.noInitiatives.title}
-              description={roadmapCopy.empty.noInitiatives.description}
-              // DS4: create mode with no prefill, named for the roadmap. Viewers get no button.
-              primaryCTA={
-                canEdit
-                  ? {
-                      label: roadmapCopy.empty.noInitiatives.primaryCTA.label,
-                      onClick: () => panelApi.open({ kind: "create", prefill: {}, rowTitle: saved?.name ?? roadmapCopy.title }),
-                    }
-                  : undefined
-              }
-            />
-          )}
-        </div>
-      )}
-
-      {/* Board body: every card is finished and hidden, or the columns. */}
-      {ready && board && board.cards.length > 0 && (
-        board.shown === 0 ? (
-          <div className="card" style={{ padding: 24 }}>
-            <p className="text-(--ink-1)">{roadmapCopy.board.allHidden}</p>
-            <p className="caption mt-1">{roadmapCopy.board.hiddenFinished(board.hidden)}</p>
-            {showFinished && (
-              <button type="button" className="btn btn-line btn-sm mt-3" onClick={showFinished}>
-                {roadmapCopy.board.showFinished}
-              </button>
+            {/* Load error: never the empty message, never rows with raw ids. */}
+            {loadFailed && (
+              <div className="alert-drift">
+                <p>{roadmapCopy.page.loadFailed}</p>
+                <button type="button" className="btn btn-line btn-sm mt-2" onClick={retryLoad}>
+                  {roadmapCopy.page.retry}
+                </button>
+              </div>
             )}
-          </div>
-        ) : (
-          <RoadmapBoard
-            viewType={board.viewType}
-            initiatives={boardInitiatives}
-            statuses={config.filters.statuses}
-            card={config.card}
-            teamColor={teamColors ? (id) => teamColors.get(id) : null}
-            driftIds={driftedInitiativeIds}
-            canEdit={canEdit}
-            workspaceId={wsId}
-            teamId={activeTeamId}
-            today={today}
-            onOpenInitiative={onOpenInitiative}
-            openInitiativeId={openId}
-            saveQueue={saveQueue}
-          />
-        )
-      )}
 
-      {/* Gantt body */}
-      {ready && !board && hasData && (
+            {/* Empty state - Pace-voiced */}
+            {ready && (board ? board.cards.length === 0 : !hasData) && (
+              <div className="card" style={{ padding: 12 }}>
+                {!board && inactiveRows.size > 0 ? (
+                  // Every row folded: the inactive toggle lives inside the board,
+                  // so offer it here or the rows are unreachable.
+                  <EmptyState
+                    icon={ListTree}
+                    title={roadmapCopy.empty.allInactive.title}
+                    description={roadmapCopy.empty.allInactive.description}
+                    primaryCTA={{
+                      label: roadmapCopy.inactive.show(inactiveRows.size),
+                      onClick: () => setShowInactive(true),
+                    }}
+                  />
+                ) : activePersonal || unavailablePersonal ? (
+                  <p>
+                    No matching initiatives.{" "}
+                    <button className="btn btn-line" onClick={() => setLocalFilters({})}>
+                      Show shared view
+                    </button>
+                  </p>
+                ) : filtersActive && hasRawData ? (
+                  <EmptyState
+                    icon={ListFilter}
+                    title={roadmapCopy.empty.noFilterMatches.title}
+                    description={
+                      switcherTeamName
+                        ? `${roadmapCopy.empty.noFilterMatches.description} ${roadmapCopy.page.teamSwitcher(switcherTeamName)}`
+                        : roadmapCopy.empty.noFilterMatches.description
+                    }
+                    primaryCTA={
+                      canEdit
+                        ? {
+                            label: roadmapCopy.empty.noFilterMatches.primaryCTA.label,
+                            onClick: () => setConfig({ ...config, filters: {} }),
+                          }
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <EmptyState
+                    icon={ListTree}
+                    title={roadmapCopy.empty.noInitiatives.title}
+                    description={roadmapCopy.empty.noInitiatives.description}
+                    // DS4: create mode with no prefill, named for the roadmap. Viewers get no button.
+                    primaryCTA={
+                      canEdit && !unlinked.length
+                        ? {
+                            label: roadmapCopy.empty.noInitiatives.primaryCTA.label,
+                            onClick: () =>
+                              panelApi.open({
+                                kind: "create",
+                                prefill: {},
+                                rowTitle: saved?.name ?? roadmapCopy.title,
+                              }),
+                          }
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Board body: every card is finished and hidden, or the columns. */}
+            {ready &&
+              board &&
+              board.cards.length > 0 &&
+              (board.shown === 0 ? (
+                <div className="card" style={{ padding: 24 }}>
+                  <p className="text-(--ink-1)">{roadmapCopy.board.allHidden}</p>
+                  <p className="caption mt-1">{roadmapCopy.board.hiddenFinished(board.hidden)}</p>
+                  {showFinished && (
+                    <button type="button" className="btn btn-line btn-sm mt-3" onClick={showFinished}>
+                      {roadmapCopy.board.showFinished}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <RoadmapBoard
+                  viewType={board.viewType}
+                  initiatives={boardInitiatives}
+                  statuses={config.filters.statuses}
+                  card={config.card}
+                  teamColor={teamColors ? (id) => teamColors.get(id) : null}
+                  driftIds={driftedInitiativeIds}
+                  canEdit={canEdit}
+                  workspaceId={wsId}
+                  teamId={activeTeamId}
+                  today={today}
+                  onOpenInitiative={onOpenInitiative}
+                  openInitiativeId={openId}
+                  saveQueue={saveQueue}
+                />
+              ))}
+
+            {/* Gantt body */}
+            {ready && !board && hasData && agenda && (
+              <div className="grid gap-4">
+                {rows.map((row) => (
+                  <section className="card min-w-0 p-4" key={row.key}>
+                    <h3 className="break-words">{row.title}</h3>
+                    <ul className="divide-y divide-(--rule)">
+                      {row.initiatives
+                        .slice()
+                        .sort((a, b) => (a.startDate ?? "").localeCompare(b.startDate ?? ""))
+                        .map((i) => (
+                          <li key={i.id}>
+                            <button
+                              className="py-3 w-full text-left break-words"
+                              data-open-initiative={i.id}
+                              onClick={() => onOpenInitiative(i.id)}
+                            >
+                              <strong>{i.title}</strong>
+                              <p className="caption">
+                                {STATUS_LABELS[i.status]} · {i.ownerName ?? "Unassigned"}
+                              </p>
+                              <p className="caption">
+                                {i.startDate} to {i.endDate}
+                              </p>
+                              {config.groupBy !== "key_result" && (
+                                <p className="caption">{keyResultTitles.get(i.id)}</p>
+                              )}
+                            </button>
+                          </li>
+                        ))}
+                    </ul>
+                    {canEdit && (
+                      <button className="btn btn-line" onClick={() => onAddToRow(row)}>
+                        Add to row
+                      </button>
+                    )}
+                  </section>
+                ))}
+                {!!inactiveRows.size && (
+                  <button className="btn btn-line" onClick={() => setShowInactive(!showInactive)}>
+                    {(showInactive ? roadmapCopy.inactive.hide : roadmapCopy.inactive.show)(inactiveRows.size)}
+                  </button>
+                )}
+              </div>
+            )}
+      {ready && !board && hasData && !agenda && (
         <TooltipProvider>
           <div
             ref={scrollContainerRef}
@@ -1200,7 +1533,7 @@ function RoadmapPage() {
                         zIndex: 20,
                       }}
                     >
-                      Key Result / Initiative
+                      {roadmapCopy.configure.groupBy[config.groupBy]} / Initiative
                     </div>
                     {/* data-timeline-origin: the left edge of this row IS column 0.
                         Drag math (use-drag-timeline, the schedule drag below)
@@ -1268,6 +1601,7 @@ function RoadmapPage() {
                     {/* TODAY vertical line - spans all rows below the header. */}
                     {todayPx !== null && (
                       <div
+                        data-testid="roadmap-today"
                         className="absolute top-0 bottom-0 pointer-events-none z-10"
                         style={{
                           left: `${LEFT_WIDTH_DESKTOP + todayPx}px`,
@@ -1487,6 +1821,7 @@ function RoadmapPage() {
       </div>
       {saved && (
         <RoadmapConfigurePanel
+          pendingActions={pendingActions}
           open={configOpen}
           onClose={() => {
             panelApi.open(null);
@@ -1499,13 +1834,13 @@ function RoadmapPage() {
             if (next.showInactiveLanes !== config.showInactiveLanes) setShowInactive(null);
             setConfig(next);
           }}
-          status={status}
+          status={draft || conflict ? "idle" : status}
           onRetry={retry}
           canEdit={canEdit}
           teams={teams ?? []}
           members={members ?? []}
           plans={plansQ.data?.plans ?? []}
-          lanes={rawSwimLanes}
+          lanes={sourceLanes}
           undated={rawUndated}
           removed={removed}
           viewType={saved.viewType}
@@ -1522,7 +1857,7 @@ function RoadmapPage() {
           onCreated={onCreated}
           onGone={onGone}
           // Not until the post-Create check has run against the refetched roadmap-data (M1).
-          hidden={panel.kind === "view" && ready && added?.id !== panel.initiativeId && !isShownInView(panel.initiativeId)}
+          hidden={panel.kind === "view" && ready && !unlinked.some(i=>i.id===panel.initiativeId) && added?.id !== panel.initiativeId && !isShownInView(panel.initiativeId)}
           onEditFilters={openConfigure}
           saveQueue={saveQueue}
           onDirtyChange={panelApi.setDirty}
@@ -1587,23 +1922,6 @@ function RoadmapPage() {
         );
       })()}
 
-      {/* CSS: at <768px, narrow the sticky left columns to 200px so the
-          gantt grid still fits a phone viewport; at <=390px (G9) narrow
-          further to 120px, matching spec 6.8's phone label-column width.
-          We do this with a media-query stylesheet snippet because Tailwind
-          cannot rewrite an inline pixel width responsively. */}
-      <style>{`
-        @media (max-width: 767px) {
-          [data-testid="roadmap-gantt"] [class~="sticky"] {
-            width: ${LEFT_WIDTH_MOBILE}px !important;
-          }
-        }
-        @media (max-width: 390px) {
-          [data-testid="roadmap-gantt"] .lane-label {
-            width: 120px !important;
-          }
-        }
-      `}</style>
       </div>
     </>
   );

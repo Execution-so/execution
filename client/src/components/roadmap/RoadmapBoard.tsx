@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
   cardOrder,
@@ -32,7 +33,7 @@ type Dated = BoardInitiative & { startDate: string; endDate: string };
 type Pending = { id: string; column: BoardColumn };
 
 const copy = roadmapCopy.board;
-const BOARD_GRID = "grid grid-flow-col auto-cols-[minmax(240px,1fr)] gap-4";
+const BOARD_GRID = "grid grid-cols-1 sm:grid-cols-none sm:grid-flow-col sm:auto-cols-[minmax(240px,1fr)] gap-4";
 const failed = () => toast.error(roadmapCopy.list.failed);
 const isDated = (i: BoardInitiative): i is Dated => Boolean(i.startDate && i.endDate);
 const orderable = (i: BoardInitiative) => ({ title: i.title, startDate: i.startDate ?? "", endDate: i.endDate ?? "" });
@@ -105,7 +106,8 @@ export function RoadmapBoard({
     setPendingFocus(null);
   }, [pendingFocus, initiatives]);
 
-  function moveCard(i: BoardInitiative, to: BoardColumn, fromMenu: boolean) {
+  const [reschedule,setReschedule]=useState<{item:Dated;to:BoardColumn;startDate:string;endDate:string}|null>(null);
+  function moveCard(i: BoardInitiative, to: BoardColumn, fromMenu: boolean, confirmed=false) {
     const from = columnOf(i);
     // The column rules would move a Next card again on Next, so a same-column drop sends nothing.
     if (!canEdit || isInitiativeSyncLocked(i) || from === to || from === "done" || to === "done") return;
@@ -127,6 +129,10 @@ export function RoadmapBoard({
     } else {
       const d = i as Dated;
       const dates = nnlDropDates(d, from as NnlColumn, to as "now" | "next" | "later", today);
+      if (!fromMenu && !confirmed) {
+        setReschedule({ item: d, to, ...dates });
+        return;
+      }
       payload = dates;
       undo = { startDate: d.startDate, endDate: d.endDate };
       message = copy.movedDates(columnName(to), ...fmtDays(dates.startDate, dates.endDate));
@@ -167,9 +173,41 @@ export function RoadmapBoard({
   // scroll-pt keeps a focused card clear of the sticky column headers.
   return (
     <div ref={boardRef} className="tbl max-h-[max(420px,calc(100dvh-220px))] scroll-pt-16 overflow-y-auto pb-2">
+      <Dialog
+        open={!!reschedule}
+        onOpenChange={(open) => {
+          if (!open) setReschedule(null);
+        }}
+      >
+        {reschedule && (
+          <DialogContent>
+            <DialogTitle>Reschedule {reschedule.item.title}?</DialogTitle>
+            <DialogDescription>
+              Current dates are {reschedule.item.startDate} to {reschedule.item.endDate}. New dates are{" "}
+              {reschedule.startDate} to {reschedule.endDate}. This changes delivery dates for everyone.
+            </DialogDescription>
+            <div className="flex justify-end gap-2">
+              <button className="btn btn-line" onClick={() => setReschedule(null)}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-ink"
+                onClick={() => {
+                  moveCard(reschedule.item, reschedule.to, false, true);
+                  setReschedule(null);
+                }}
+              >
+                Reschedule
+              </button>
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
       <div className={BOARD_GRID}>
         {columns.map((col) => {
-          const inColumn = cards.filter((c) => columnOf(c) === col).sort((a, b) => cardOrder(col)(orderable(a), orderable(b)));
+          const inColumn = cards
+            .filter((c) => columnOf(c) === col)
+            .sort((a, b) => cardOrder(col)(orderable(a), orderable(b)));
           const name = columnName(col);
           const takesDrops = col !== "done";
           const accepts = Boolean(drag) && takesDrops && drag!.from !== col;

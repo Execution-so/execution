@@ -12,7 +12,7 @@ describe("404", () => {
     renderWithProviders(<NotFound />, { initialPath: "/nope" });
     const main = within(screen.getByRole("main"));
     expect(document.querySelector(".editorial")).not.toBeNull();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/moved or never existed/i);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/couldn’t find this page/i);
     expect(main.getByRole("link", { name: /back to the home page/i })).toHaveAttribute("href", "/");
     expect(main.getByRole("link", { name: /request access/i })).toHaveAttribute("href", "/waitlist");
     expect(screen.queryByText(/router/i)).toBeNull();

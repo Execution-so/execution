@@ -516,6 +516,32 @@ describe("with GitHub connected", () => {
       }
     });
 
+    it("returns status locked (402 TRIAL_ENDED) instead of budget (429) when the workspace is locked", async () => {
+      await pr();
+      const [orig] = await db
+        .select({
+          subscriptionTier: workspaces.subscriptionTier,
+          trialEndsAt: workspaces.trialEndsAt,
+          trialConverted: workspaces.trialConverted,
+        })
+        .from(workspaces)
+        .where(eq(workspaces.id, ws));
+      await db
+        .update(workspaces)
+        .set({ subscriptionTier: "pro", trialEndsAt: new Date(Date.now() - 60_000), trialConverted: false })
+        .where(eq(workspaces.id, ws));
+      try {
+        const { suggestKeyResults } = await import("../lib/integrations/github-app/pull-requests");
+        expect(await suggestKeyResults(ws, editorId)).toEqual({ status: "locked" });
+        const res = await request(app).post(`${base()}/suggest`);
+        expect(res.status).toBe(402);
+        expect(res.body.code).toBe("TRIAL_ENDED");
+        expect(ai.create).not.toHaveBeenCalled();
+      } finally {
+        await db.update(workspaces).set(orig).where(eq(workspaces.id, ws));
+      }
+    });
+
     it("answers 503 when the model fails", async () => {
       await pr();
       ai.create.mockRejectedValue(new Error("provider down"));

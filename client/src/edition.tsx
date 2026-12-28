@@ -1,7 +1,7 @@
 /**
  * The edition seam, client side, public. The free client reaches paid code
- * only through these exports, and here they render nothing, bar the one line
- * in Settings that says what Cloud adds.
+ * only through these exports and `edition-shell.public.tsx`'s, and here they
+ * render nothing, bar the one line in Settings that says what Cloud adds.
  *
  * The private repo's `client/src/edition.tsx` fills them in and is typed
  * against this file, like `server/edition.ts`. The publish job ships this
@@ -33,7 +33,10 @@ export type UpgradeReason = TierFeature | "teams";
 /** The marketing site around the public pages: nav, footer, legal and waitlist links. */
 export interface PublicSite {
   nav: { label: string; href: string }[];
+  source: { href: string; private: boolean };
   requestAccessHref: string;
+  /** The words on that button: "Request access" before launch, the trial after (decision 0016). */
+  requestAccessLabel: string;
   termsHref: string;
   privacyHref: string;
   Footer: ComponentType;
@@ -44,15 +47,6 @@ export interface TokenBudget {
   budget: number;
   usagePercent: number;
 }
-
-/** PostHog project key. The free edition sends nothing unless VITE_POSTHOG_KEY is set at build time. */
-export const analyticsKey: string | undefined = import.meta.env.VITE_POSTHOG_KEY || undefined;
-
-/** Null: no marketing site, so no waitlist, no Terms checkbox, no footer. */
-export const publicSite: PublicSite | null = null;
-
-/** Paid routes, mounted ahead of the free ones so a paid "/" or "/integrations" wins. */
-export const editionRoutes: ReactNode = null;
 
 /** Paid sidebar items, slotted in after their `after` item. */
 export const editionNav: EditionNavItem[] = [];
@@ -75,10 +69,6 @@ export function EditionBanners(): ReactNode {
  * place instead of opening anything.
  */
 export const openUpgrade: ((reason?: UpgradeReason) => void) | null = null;
-/** The prompt openUpgrade opens, mounted once at the app root. */
-export function UpgradePrompt(): ReactNode {
-  return null;
-}
 export function SubscriptionMenuItem(_: { plan?: string }): ReactNode {
   return null;
 }
@@ -113,6 +103,10 @@ export function SlackSettings(_: { workspaceId: string }): ReactNode {
 export const JoinRequests: ComponentType<{ workspaceId: string }> | null = null;
 /** The audit log. Settings lists its section only when this is set. */
 export const AuditLogSettings: ComponentType<{ workspaceId: string }> | null = null;
+/** Trial ended unpaid, so writes and Pace are refused. A self-hosted server never locks. */
+export function useWorkspaceLocked(): boolean {
+  return false;
+}
 /** The workspace's token budget. Undefined means none applies. */
 export function useTokenBudget(): TokenBudget | undefined {
   return undefined;

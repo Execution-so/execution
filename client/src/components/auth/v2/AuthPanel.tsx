@@ -20,7 +20,7 @@ import {
   type AuthMode,
 } from "./AuthAtoms";
 import { BRAND } from "@shared/brand";
-import { publicSite } from "@/edition";
+import { publicSite } from "@/edition-shell";
 
 export type AuthPanelProps = {
   mode: AuthMode;
@@ -159,7 +159,12 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
       ? "Use the account connected to your workspace."
       // No "drift in week one" claim (T13 copy audit): new initiatives sit in a
       // 7-day grace window before any drift finding is built.
-      : "Start free. No credit card. Pace reads the tools you connect.";
+      // Cloud (publicSite set) has no free plan, a new workspace starts the trial (decision 0016).
+      : publicSite
+        ? invitationRequired
+          ? "Enter your invitation code below. Your 14-day Team trial starts when you create a workspace. No credit card required."
+          : "Your 14-day Team trial starts when you create a workspace. No credit card required."
+        : "Create an account on this self-hosted server. You can set goals and manage tasks without an AI key.";
 
   const submitLabel =
     mode === "signin" ? `Sign in to ${BRAND.name}` : "Create account";
@@ -168,7 +173,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
   // (Every hook of this component is above this line.)
   if (mode === "signup" && signupClosed) {
     return (
-      <PublicShell navLinks={[]}>
+      <PublicShell>
         <AuthFrame side={<LoginSide mode={mode} />}>
           <span className="eyebrow">Invite only</span>
           <h1 className="display text-(length:--step-4) mt-4">Sign up is closed</h1>
@@ -188,7 +193,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
   }
 
   return (
-    <PublicShell navLinks={[]}>
+    <PublicShell>
       <AuthFrame side={<LoginSide mode={mode} />}>
         <span className="eyebrow">{mode === "signin" ? "Welcome back" : "Get started"}</span>
         <h1 className="display text-(length:--step-4) mt-4">
@@ -272,8 +277,9 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
                 {publicSite && (
                   <p className="caption mt-1">
                     No code yet?{" "}
-                    <Link asChild href={publicSite.requestAccessHref}>
-                      <a href={publicSite.requestAccessHref} className="navlink utility-link">Request access</a>
+                    {/* Always the waitlist: the code field shows only while Cloud sign up asks for a code. */}
+                    <Link asChild href="/waitlist">
+                      <a href="/waitlist" className="navlink utility-link">Request access</a>
                     </Link>
                   </p>
                 )}
@@ -316,7 +322,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
               {mode === "signin" && (
                 <Link asChild href="/forgot-password">
                   <a href="/forgot-password" className="navlink utility-link">
-                    Forgot?
+                    Forgot password?
                   </a>
                 </Link>
               )}
@@ -396,7 +402,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
               New here?{" "}
               {publicSite ? (
                 <Link asChild href={publicSite.requestAccessHref}>
-                  <a href={publicSite.requestAccessHref}>Request access</a>
+                  <a href={publicSite.requestAccessHref}>{publicSite.requestAccessLabel}</a>
                 </Link>
               ) : signupClosed ? (
                 "Ask someone on the team for an invite link."

@@ -47,6 +47,8 @@ test("a public link shows the roadmap with no sign in, and turning it off closes
   // The built-in roadmap: turn the link on and read it.
   await page.goto("/roadmap/default");
   await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByLabel("Include draft plans").check();
+  await expect(page.getByRole("dialog")).toContainText("Ship the shared roadmap");
   await page.getByRole("button", { name: "Turn on public link" }).click();
   const link = await page.getByLabel("Public link").inputValue();
   expect(link).toMatch(/\/shared-roadmap#[\w-]+$/);

@@ -28,6 +28,7 @@ vi.mock("@/edition", async (importOriginal) => {
 import { renderWithProviders, isCloud } from "@/test/test-utils";
 import { makeTestClient } from "@/test/make-test-client";
 import { server } from "@/test/msw-server";
+import { settingsCopy } from "@/lib/copy/settings";
 import { TeamsPanel } from "./TeamsPanel";
 
 const wsId = "ws-test-1";
@@ -106,6 +107,28 @@ describe("TeamsPanel", () => {
     render(<TeamsPanel workspaceId={wsId} isAdmin />);
     fireEvent.click(await screen.findByRole("button", { name: "Manage members of Company" }));
     expect(await screen.findByRole("img", { name: "Ada Lovelace" })).toBeInTheDocument();
+  });
+
+  // fails_when=a lead can promote an agent or take it off its only team from Teams (decision 0015)
+  it("shows an agent member tagged, with no role or remove control", async () => {
+    server.use(
+      http.get(`/api/workspaces/${wsId}/teams/t-1/members`, () =>
+        HttpResponse.json({ success: true, data: {
+          members: [
+            { userId: "u1", fullName: "Ada Lovelace", email: "ada@x.com", role: "editor", avatarUrl: null, kind: "person" },
+            { userId: "ag1", fullName: "Claude Code", email: "agent-ag1@agents.invalid", role: "editor", avatarUrl: null, kind: "agent" },
+          ],
+        } }),
+      ),
+    );
+    render(<TeamsPanel workspaceId={wsId} isAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Manage members of Company" }));
+    expect(await screen.findByText("Claude Code")).toBeInTheDocument();
+    expect(screen.getByText(settingsCopy.cards.agents.tag)).toBeInTheDocument();
+    expect(screen.queryByText("agent-ag1@agents.invalid")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Role for Claude Code" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove Claude Code from team" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove Ada Lovelace from team" })).toBeInTheDocument();
   });
 
   it("hides Create button for non-admins", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Link } from "wouter";
+
 import { cn } from "@/lib/utils";
 import { roadmapCopy } from "@/lib/copy/roadmap";
 import { ROADMAP_NAME_MAX } from "@shared/roadmaps";
@@ -44,6 +44,7 @@ export type RoadmapHeaderProps = {
   autoFocusName?: boolean;
   /** The Configure button (Task 7). */
   configureSlot?: React.ReactNode;
+  onAdd?: () => void;
   onCopyLink: () => void;
   /** The Share button and its dialog (saved roadmaps only). */
   shareSlot?: React.ReactNode;
@@ -152,6 +153,7 @@ export function RoadmapHeader({
   onRename,
   autoFocusName = false,
   configureSlot,
+  onAdd,
   onCopyLink,
   shareSlot,
 }: RoadmapHeaderProps) {
@@ -193,7 +195,7 @@ export function RoadmapHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap" style={{ flexShrink: 0 }}>
+      <div className="flex w-fit max-w-full items-center gap-2 flex-wrap max-sm:[&>button]:min-h-11">
         {configureSlot}
         <button
           type="button"
@@ -204,11 +206,7 @@ export function RoadmapHeader({
           {roadmapCopy.page.copyLink}
         </button>
         {shareSlot}
-        <Link href="/initiatives" asChild>
-          <a href="/initiatives" className="btn btn-line btn-sm" data-testid="roadmap-add-initiative">
-            Add initiative
-          </a>
-        </Link>
+        {onAdd && <button type="button" className="btn btn-ink btn-sm" data-testid="roadmap-add-initiative" onClick={onAdd}>Add initiative</button>}
       </div>
     </div>
   );

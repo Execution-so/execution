@@ -14,6 +14,7 @@ export default function ForgotPassword() {
   });
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
 
   // A self-hosted server may have no email, and then the reset link goes to its
@@ -28,21 +29,29 @@ export default function ForgotPassword() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
+    setError("");
 
     try {
-      await fetch("/api/auth/forgot-password", {
+      const response = await fetch("/api/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
+      if (response.status === 429) {
+        setError("Too many reset requests. Please wait before trying again.");
+        return;
+      }
+      if (!response.ok) throw new Error("Reset request failed");
       setSent(true);
+    } catch {
+      setError("We could not request a reset link. Please try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <PublicShell navLinks={[]}>
+    <PublicShell>
       <AuthFrame side={<LoginSide mode="signin" />}>
         {sent && noEmail ? (
           <>
@@ -80,7 +89,7 @@ export default function ForgotPassword() {
             <p className="caption mt-3">
               {noEmail
                 ? "This server has no email set up. Enter your email and the reset link goes to the server log, where whoever runs the server can read it."
-                : "Enter your email and we will send you a reset link."}
+                : "Enter your account email to request a password reset link."}
             </p>
 
             <form onSubmit={handleSubmit} className="flex flex-col gap-4 mt-8">
@@ -98,6 +107,7 @@ export default function ForgotPassword() {
                 />
               </div>
 
+              {error && <p className="alert-drift" role="alert">{error}</p>}
               <button
                 type="submit"
                 className="btn btn-ink btn-block mt-1"

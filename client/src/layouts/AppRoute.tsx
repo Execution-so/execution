@@ -1,8 +1,9 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { Route, type RouteProps } from "wouter";
 
-// Lazy for two reasons: the seam (edition.tsx) renders AppRoute while
-// AppLayout imports the seam, and the public pages' bundle stays shell-free.
+// Lazy so the public pages' bundle stays shell-free: the seam
+// (edition-shell.tsx) renders AppRoute on every page, and AppLayout imports
+// edition.tsx and the app blocks behind it.
 const AppLayout = lazy(() => import("./AppLayout").then((m) => ({ default: m.AppLayout })));
 
 /**

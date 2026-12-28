@@ -59,6 +59,96 @@ describe("SystemAdmin", () => {
       expect(overviewTab || workspacesTab || usersTab).toBeTruthy();
     });
   });
+
+  it("offers Convert trial on both running mid-trial and locked non-free workspaces", async () => {
+    const patched: Array<{ id: string; tier: string }> = [];
+    server.use(
+      http.get("*/api/system-admin/workspaces", () =>
+        HttpResponse.json({
+          success: true,
+          data: {
+            workspaces: [
+              {
+                id: "w-trialing",
+                name: "Mid Trial Co",
+                plan: "pro",
+                subscriptionTier: "pro",
+                monthlyTokenBudget: 4000000,
+                monthlyTokensUsed: 0,
+                memberCount: 1,
+                ownerEmail: "a@mid.test",
+                usagePercent: 0,
+                locked: false,
+                isTrialing: true,
+                stripeSubscriptionStatus: null,
+                createdAt: "2026-12-01T00:00:00.000Z",
+              },
+              {
+                id: "w-locked",
+                name: "Locked Trial Co",
+                plan: "pro",
+                subscriptionTier: "pro",
+                monthlyTokenBudget: 4000000,
+                monthlyTokensUsed: 0,
+                memberCount: 1,
+                ownerEmail: "c@locked.test",
+                usagePercent: 0,
+                locked: true,
+                isTrialing: false,
+                stripeSubscriptionStatus: null,
+                createdAt: "2026-11-15T00:00:00.000Z",
+              },
+              {
+                id: "w-free",
+                name: "Free Locked Co",
+                plan: "free",
+                subscriptionTier: "free",
+                monthlyTokenBudget: 125000,
+                monthlyTokensUsed: 0,
+                memberCount: 1,
+                ownerEmail: "d@free.test",
+                usagePercent: 0,
+                locked: true,
+                isTrialing: false,
+                stripeSubscriptionStatus: null,
+                createdAt: "2026-11-10T00:00:00.000Z",
+              },
+              {
+                id: "w-paid",
+                name: "Paid Co",
+                plan: "pro",
+                subscriptionTier: "pro",
+                monthlyTokenBudget: 4000000,
+                monthlyTokensUsed: 0,
+                memberCount: 1,
+                ownerEmail: "b@paid.test",
+                usagePercent: 0,
+                locked: false,
+                isTrialing: false,
+                stripeSubscriptionStatus: "active",
+                createdAt: "2026-11-01T00:00:00.000Z",
+              },
+            ],
+          },
+        }),
+      ),
+      http.patch("*/api/system-admin/workspaces/:id/tier", async ({ params, request }) => {
+        const body = (await request.json()) as { tier: string };
+        patched.push({ id: String(params.id), tier: body.tier });
+        return HttpResponse.json({ success: true, tier: body.tier });
+      }),
+    );
+    renderWithProviders(<SystemAdmin />);
+    const workspacesTab = await screen.findByRole("button", { name: /workspaces/i });
+    await userEvent.click(workspacesTab);
+    const midTrialBtn = await screen.findByRole("button", { name: "Convert trial for Mid Trial Co" });
+    expect(screen.getByRole("button", { name: "Convert trial for Locked Trial Co" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convert trial for Free Locked Co" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Convert trial for Paid Co" })).toBeNull();
+
+    await userEvent.click(midTrialBtn);
+    await waitFor(() => expect(patched).toEqual([{ id: "w-trialing", tier: "pro" }]));
+  });
 });
 
 describe("SystemAdmin — read-gaps view", () => {

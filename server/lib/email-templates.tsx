@@ -12,6 +12,7 @@ import {
 } from "@react-email/components";
 import * as React from "react";
 import { BRAND } from "@shared/brand";
+import { TIER_NAMES } from "@shared/tiers";
 
 // ============================================================================
 // SHARED STYLES
@@ -513,6 +514,8 @@ export async function renderInitiativeAssignedEmail(
 
 interface ActionProposedEmailProps {
   recipientName: string;
+  /** Pace, or the agent member that proposed it. */
+  proposerName?: string;
   /** What Pace proposes, in the Activity page's words ("Jira Issues"). */
   actionLabel: string;
   workspaceName: string;
@@ -521,6 +524,7 @@ interface ActionProposedEmailProps {
 
 function ActionProposedEmail({
   recipientName,
+  proposerName = "Pace",
   actionLabel,
   workspaceName,
   activityUrl,
@@ -532,10 +536,10 @@ function ActionProposedEmail({
         <Container style={baseStyle.container}>
           <EmailLogo />
           <Section style={baseStyle.card}>
-            <Text style={baseStyle.heading}>Pace proposed an action</Text>
+            <Text style={baseStyle.heading}>{`${proposerName} proposed an action`}</Text>
             <Text style={baseStyle.text}>Hi {recipientName},</Text>
             <Text style={baseStyle.text}>
-              Pace proposed{" "}
+              {`${proposerName} proposed `}
               <strong style={{ color: "#1C1A17" }}>{actionLabel}</strong> in the{" "}
               <strong style={{ color: "#1C1A17" }}>{workspaceName}</strong> workspace. Nothing runs until
               someone approves it.
@@ -610,4 +614,78 @@ function WatchRuleFiredEmail({ recipientName, title, detail, workspaceName, watc
 
 export async function renderWatchRuleFiredEmail(props: WatchRuleFiredEmailProps): Promise<string> {
   return render(<WatchRuleFiredEmail {...props} />, { pretty: false });
+}
+
+// ============================================================================
+// 10. TRIAL END EMAILS (3 DAYS BEFORE AND ON EXPIRY)
+// ============================================================================
+
+export interface TrialEndEmailProps {
+  kind: "ending_soon" | "ended";
+  recipientName: string;
+  workspaceName: string;
+  endDateLabel: string;
+  billingUrl: string;
+  /** True only when enough time remains for Stripe Checkout to carry trial days (>48h). */
+  carriesRemainingTrial?: boolean;
+}
+
+function TrialEndEmail({
+  kind,
+  recipientName,
+  workspaceName,
+  endDateLabel,
+  billingUrl,
+  carriesRemainingTrial = false,
+}: TrialEndEmailProps) {
+  const endingSoon = kind === "ending_soon";
+  return (
+    <Html style={baseStyle.html}>
+      <Head />
+      <Body style={baseStyle.body}>
+        <Container style={baseStyle.container}>
+          <EmailLogo />
+          <Section style={baseStyle.card}>
+            <Text style={baseStyle.heading}>
+              {endingSoon ? `Your ${TIER_NAMES.pro} trial ends on ${endDateLabel}` : `Your ${TIER_NAMES.pro} trial ended`}
+            </Text>
+            <Text style={baseStyle.text}>Hi {recipientName},</Text>
+            {endingSoon ? (
+              <>
+                <Text style={baseStyle.text}>
+                  Your {TIER_NAMES.pro} trial for <strong style={{ color: "#1C1A17" }}>{workspaceName}</strong> ends on{" "}
+                  <strong style={{ color: "#1C1A17" }}>{endDateLabel}</strong>. Without a paid plan, sync stops and the workspace stays read-only for 90 days before deletion. To keep working, choose{" "}
+                  {TIER_NAMES.pro} or {TIER_NAMES.pro_plus}.
+                </Text>
+                {carriesRemainingTrial && (
+                  <Text style={baseStyle.text}>
+                    {`If you pick a plan at least 48 hours before ${endDateLabel}, you keep the remaining trial days before the first charge.`}
+                  </Text>
+                )}
+              </>
+            ) : (
+              <Text style={baseStyle.text}>
+                Your {TIER_NAMES.pro} trial for <strong style={{ color: "#1C1A17" }}>{workspaceName}</strong> ended on{" "}
+                <strong style={{ color: "#1C1A17" }}>{endDateLabel}</strong>. Sync and Pace are paused. Your workspace stays read-only for 90 days before deletion. To keep working, choose {TIER_NAMES.pro} or {TIER_NAMES.pro_plus}.
+              </Text>
+            )}
+            <Section style={{ textAlign: "center", margin: "24px 0" }}>
+              <Button style={baseStyle.button} href={billingUrl}>
+                Pick a plan
+              </Button>
+            </Section>
+            <Hr style={baseStyle.hr} />
+            <Text style={{ ...baseStyle.text, fontSize: "12px" }}>
+              This billing notice was sent because you are an owner of {workspaceName}.
+            </Text>
+          </Section>
+          <Text style={baseStyle.footer}>{`${BRAND.name} · Strategy to Execution`}</Text>
+        </Container>
+      </Body>
+    </Html>
+  );
+}
+
+export async function renderTrialEndEmail(props: TrialEndEmailProps): Promise<string> {
+  return render(<TrialEndEmail {...props} />, { pretty: false });
 }

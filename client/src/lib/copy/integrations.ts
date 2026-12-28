@@ -18,6 +18,7 @@ export const integrationsCopy = {
     installed: "GitHub is connected.",
     failed: "GitHub could not be connected. Try again?",
     alreadyLinked: "That GitHub installation is already linked to another workspace.",
+    trialEnded: "GitHub was not connected: this workspace's trial ended. An owner or admin picks Team or Business to keep working.",
     // GitHub may have made the app all the same, and this server holds no key to it.
     appFailed:
       "The GitHub App could not be set up on this server. If GitHub now lists a new app in your developer settings, delete it there, then try again.",

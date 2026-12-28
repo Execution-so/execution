@@ -204,6 +204,22 @@ describe("checkTokenBudget meterMode (Pivot T6, eng-review 6A)", () => {
     expect(result.allowed).toBe(true);
   });
 
+  // protects=a locked workspace spends no AI on any meter mode (decision 0016);
+  // fails_when=the lock is ignored in observe mode or for a fresh budget.
+  it("a locked workspace is denied even with budget left and its own key", async () => {
+    workspaceRow = {
+      ...exhausted,
+      monthlyTokensUsed: 0,
+      monthlyOverageTokens: 0,
+      trialEndsAt: new Date(Date.now() - 86_400_000),
+      trialConverted: false,
+      modelApiKeyEncrypted: "iv:tag:ciphertext",
+    };
+    const result = await checkTokenBudget("ws-locked");
+    expect(result.locked).toBe(true);
+    expect(result.allowed).toBe(false);
+  });
+
   it("meterMode=enforce for plain saas workspaces (existing behavior intact)", async () => {
     workspaceRow = { ...exhausted };
     const result = await checkTokenBudget("ws-saas-exhausted");

@@ -1,6 +1,7 @@
 // Workspace-scoped task and comment storage. Every read and write filters by
 // workspaceId; a row from another workspace is "not found", never "forbidden".
 import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, lte, ne, sql, type SQL } from "drizzle-orm";
+import { lockAgentForWrite } from "../agent-members/storage";
 import type { z } from "zod";
 import { db } from "../../db";
 import { cycles, initiatives, taskComments, tasks, teams, type Task, type TaskComment } from "@shared/schema";
@@ -14,13 +15,23 @@ import {
   type updateTaskSchema,
 } from "@shared/tasks";
 import { getInitiativeInWorkspace } from "../../storage-scoped";
-import { findNonWorkspaceMembers } from "../workspace/validate-members";
+import { findNonWorkspaceMembers, keepAssignableInTx } from "../workspace/validate-members";
 import { currentCycleId, workspaceTimeZone, workspaceToday } from "./cycles";
 
 export class NotFoundError extends Error {}
 export class ConflictError extends Error {}
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * A write by an agent member: only its own tasks, only while it is still an
+ * active member above viewer, and its audit row in the same transaction, so a
+ * change is never saved without one.
+ */
+export interface AgentWrite<T> {
+  userId: string;
+  audit: (tx: Tx, result: T) => Promise<unknown>;
+}
 type CreateTaskInput = z.infer<typeof createTaskSchema>;
 type UpdateTaskPatch = z.infer<typeof updateTaskSchema>;
 
@@ -59,8 +70,9 @@ async function checkRefs(
   workspaceId: string,
   teamId: string,
   refs: { assigneeId?: string | null; initiativeId?: string | null; cycleId?: string | null },
+  currentAssigneeId: string | null = null,
 ): Promise<void> {
-  if (refs.assigneeId && (await findNonWorkspaceMembers(workspaceId, [refs.assigneeId])).length > 0) {
+  if (refs.assigneeId && (await findNonWorkspaceMembers(workspaceId, [refs.assigneeId], [currentAssigneeId])).length > 0) {
     throw new NotFoundError("Assignee not found");
   }
   if (refs.initiativeId && !(await getInitiativeInWorkspace(refs.initiativeId, workspaceId))) {
@@ -155,6 +167,9 @@ export async function createTaskInWorkspace(
   for (let attempt = 0; ; attempt++) {
     try {
       return await db.transaction(async (tx) => {
+        if (input.assigneeId && (await keepAssignableInTx(tx, [input.assigneeId])).length === 0) {
+          throw new NotFoundError("Assignee not found");
+        }
         // The row lock on the team serializes creates; the key is read after the lock (D5).
         const [counter] = await tx
           .update(teams)
@@ -286,16 +301,22 @@ export async function updateTaskInWorkspace(
   id: string,
   workspaceId: string,
   patch: UpdateTaskPatch,
+  asAgent?: AgentWrite<{ before: Task; after: TaskView }>,
 ): Promise<{ before: Task; after: TaskView } | undefined> {
   return db.transaction(async (tx) => {
+    if (asAgent) await lockAgentForWrite(tx, workspaceId, asAgent.userId);
     const [before] = await tx
       .select()
       .from(tasks)
       .where(and(eq(tasks.id, id), eq(tasks.workspaceId, workspaceId)))
       .for("update")
       .limit(1);
-    if (!before) return undefined;
-    await checkRefs(workspaceId, before.teamId, patch);
+    // Under the row lock, so a reassignment cannot race it.
+    if (!before || (asAgent && before.assigneeId !== asAgent.userId)) return undefined;
+    await checkRefs(workspaceId, before.teamId, patch, before.assigneeId);
+    if (patch.assigneeId && patch.assigneeId !== before.assigneeId && (await keepAssignableInTx(tx, [patch.assigneeId])).length === 0) {
+      throw new NotFoundError("Assignee not found");
+    }
 
     const set: Partial<typeof tasks.$inferInsert> = { ...patch, updatedAt: new Date() };
     if (patch.status && patch.status !== before.status) {
@@ -311,7 +332,9 @@ export async function updateTaskInWorkspace(
     if (patch.status !== undefined || patch.initiativeId !== undefined) {
       await recomputeAll(tx, workspaceId, [before.initiativeId, patch.initiativeId ?? before.initiativeId]);
     }
-    return { before, after: await viewById(tx, id) };
+    const result = { before, after: await viewById(tx, id) };
+    if (asAgent) await asAgent.audit(tx, result);
+    return result;
   });
 }
 
@@ -354,10 +377,22 @@ export async function addTaskCommentInWorkspace(
   workspaceId: string,
   authorId: string,
   body: string,
+  asAgent?: AgentWrite<TaskComment>,
 ): Promise<TaskComment> {
-  if (!(await getTaskInWorkspace(taskId, workspaceId))) throw new NotFoundError("Task not found");
-  const [row] = await db.insert(taskComments).values({ workspaceId, taskId, authorId, body }).returning();
-  return row;
+  return db.transaction(async (tx) => {
+    if (asAgent) await lockAgentForWrite(tx, workspaceId, asAgent.userId);
+    const [task] = await tx
+      .select({ assigneeId: tasks.assigneeId })
+      .from(tasks)
+      .where(and(eq(tasks.id, taskId), eq(tasks.workspaceId, workspaceId)))
+      // Share is enough: it blocks a reassignment, not other comments on the same task.
+      .for("share")
+      .limit(1);
+    if (!task || (asAgent && task.assigneeId !== asAgent.userId)) throw new NotFoundError("Task not found");
+    const [row] = await tx.insert(taskComments).values({ workspaceId, taskId, authorId, body }).returning();
+    if (asAgent) await asAgent.audit(tx, row);
+    return row;
+  });
 }
 
 export async function deleteTaskCommentInWorkspace(commentId: string, workspaceId: string): Promise<TaskComment | undefined> {

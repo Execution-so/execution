@@ -95,6 +95,31 @@ describe("performCreateOkr", () => {
     txShouldThrowAfterNInserts = null;
   });
 
+  it.each([
+    [[], undefined],
+    [["Growth", "Retention"], undefined],
+    [["Growth", "Retention"], "Wrong title"],
+    [["Growth", "Growth"], "Growth"],
+  ] as const)("rejects unresolved links before writing a plan (%j, %s)", async (titles, linkedKrTitle) => {
+    await expect(performCreateOkr({
+      objective: { title: "Improve service" },
+      keyResults: titles.map(title => ({ title, target: 5, unit: "count" })),
+      initiatives: [{ title: "Faster dispatch", linkedKrTitle }],
+    }, ctx)).rejects.toThrow(/Key Result/);
+    expect(insertCalls).toEqual([]);
+  });
+
+  it("links by title to the second Key Result and uses the specified start for its default end", async () => {
+    mockReturningResults = [{ id: "p" }, { id: "o" }, { id: "k1" }, { id: "k2" }, { id: "i" }, { id: "link" }];
+    await performCreateOkr({
+      objective: { title: "Improve service" },
+      keyResults: ["Growth", "Retention"].map(title => ({ title, target: 5, unit: "count" })),
+      initiatives: [{ title: "Faster dispatch", linkedKrTitle: "Retention", startDate: "2030-01-01" }],
+    }, ctx);
+    expect(insertCalls.at(-1)?.values).toMatchObject({ initiativeId: "i", keyResultId: "k2" });
+    expect(insertCalls.at(-2)?.values.endDate).toBe("2030-04-01");
+  });
+
   it("creates plan + objective + KRs (happy path, no initiatives)", async () => {
     mockReturningResults = [
       { id: "plan_1", name: "Test Plan", workspaceId: "ws_1", ownerId: "u_1", teamId: "team_default", status: "active" },

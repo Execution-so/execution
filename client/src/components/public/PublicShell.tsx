@@ -1,11 +1,10 @@
 import { useEffect, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { PublicNavbar, type NavLink } from "@/components/PublicNavbar";
-import { publicSite } from "@/edition";
+import { PublicNavbar } from "@/components/PublicNavbar";
+import { publicSite } from "@/edition-shell";
 
 interface PublicShellProps {
   children: ReactNode;
-  navLinks?: NavLink[];
 }
 
 /**
@@ -13,7 +12,7 @@ interface PublicShellProps {
  * theme via the `.editorial` class on the root (the theme itself is static
  * on <html> in index.html - there is no runtime theme switch anymore).
  */
-export function PublicShell({ children, navLinks }: PublicShellProps) {
+export function PublicShell({ children }: PublicShellProps) {
   const [location] = useLocation();
 
   // wouter does not scroll to hash fragments; do it after fonts settle (G6).
@@ -49,7 +48,7 @@ export function PublicShell({ children, navLinks }: PublicShellProps) {
   return (
     <div className="editorial min-h-dvh flex flex-col">
       <a href="#content" className="skip-link">Skip to content</a>
-      <PublicNavbar links={navLinks} />
+      <PublicNavbar />
       <main id="content" className="flex-1">{children}</main>
       {publicSite && <publicSite.Footer />}
     </div>

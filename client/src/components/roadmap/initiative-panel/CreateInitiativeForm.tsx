@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { useEffect, useId, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -5,7 +6,7 @@ import { z } from "zod";
 import { ChevronsUpDown } from "lucide-react";
 import { initiativeStatusEnum } from "@shared/schema";
 import { useAuth } from "@/context/AuthContext";
-import { useCreateInitiative, useWorkspaceKeyResults, useWorkspaceMembers } from "@/hooks/use-api";
+import { peopleOnly, useCreateInitiative, useWorkspaceKeyResults, useWorkspaceMembers } from "@/hooks/use-api";
 import { useAssignableTeams } from "@/hooks/use-assignable-teams";
 import { RoadmapSidePanel } from "@/components/roadmap/RoadmapSidePanel";
 import { STATUS_LABELS } from "@/components/roadmap/bar-styling";
@@ -187,6 +188,7 @@ export function CreateInitiativeForm({ open, workspaceId, teamId, prefill, rowTi
             <FieldError id={`${ids.title}-err`} message={errors.title?.message} />
           </div>
 
+          {krs.isSuccess && !choices.length && <p className="caption">Every initiative needs a Key Result. <Link href="/plans" className="underline">Add one in Plans</Link></p>}
           <Controller
             control={control}
             name="keyResultId"
@@ -259,7 +261,7 @@ export function CreateInitiativeForm({ open, workspaceId, teamId, prefill, rowTi
             name="ownerId"
             render={({ field }) => (
               <SelectField label={F.owner} value={field.value} onValueChange={field.onChange}>
-                {(members.data?.members ?? []).map((m) => <SelectItem key={m.userId} value={m.userId}>{m.fullName ?? m.email}</SelectItem>)}
+                {peopleOnly(members.data?.members ?? []).map((m) => <SelectItem key={m.userId} value={m.userId}>{m.fullName ?? m.email}</SelectItem>)}
               </SelectField>
             )}
           />

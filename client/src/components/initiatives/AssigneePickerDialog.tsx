@@ -16,15 +16,9 @@ import {
 } from "@/components/ui/command";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
-import { useWorkspaceMembers } from "@/hooks/use-api";
+import { assignableMembers, isAgentMember, useWorkspaceMembers } from "@/hooks/use-api";
+import { settingsCopy } from "@/lib/copy/settings";
 import type { AssigneeSummary } from "@/hooks/use-api";
-
-interface WorkspaceMember {
-  userId: string;
-  fullName: string | null;
-  avatarUrl: string | null;
-  email?: string;
-}
 
 interface Props {
   open: boolean;
@@ -53,7 +47,8 @@ export function AssigneePickerDialog({
   onChange,
 }: Props) {
   const { data } = useWorkspaceMembers(workspaceId);
-  const members: WorkspaceMember[] = data?.members ?? [];
+  // A removed agent stays on what it has and is offered for nothing new; agents are tagged.
+  const members = assignableMembers(data?.members ?? [], value.map((a) => a.userId));
   const selectedIds = new Set(value.map((a) => a.userId));
 
   function toggle(userId: string) {
@@ -98,6 +93,7 @@ export function AssigneePickerDialog({
                       </AvatarFallback>
                     </Avatar>
                     <span className="flex-1 text-sm">{m.fullName}</span>
+                    {isAgentMember(m) && <span className="stamp stamp-quiet mr-2">{settingsCopy.cards.agents.tag}</span>}
                     <Check
                       className={cn(
                         "h-4 w-4",

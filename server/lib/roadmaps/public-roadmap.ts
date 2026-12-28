@@ -5,7 +5,8 @@
  * are the ones the app shows for the same config (Roadmap.tsx), from the same
  * shared rules.
  */
-import { and, eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { db } from "../../db";
 import { plans } from "@shared/schema";
 import { getWorkspace, getWorkspaceRoadmapData, getWorkspaceTeams } from "../../storage";
@@ -20,8 +21,28 @@ import type { PublicRoadmap, PublicRoadmapInitiative, PublicRoadmapTeam } from "
 const LABELS: RoadmapRowsContext["labels"] = { all: "", unknownOwner: "", unnamedTeam: "", status: {} };
 
 export async function readPublicRoadmap(token: string, now: Date): Promise<PublicRoadmap | null> {
+  if (process.env.DISABLE_ROADMAP_SHARING === "true") return null;
   const share = await findShareByToken(token);
-  if (!share) return null;
+  // Old links have no reviewed scope. They need a new preview before they can be used.
+  if (!share?.approved) return null;
+  return project(share, now, share.approved.includeDrafts, new Set(share.approved.pairs), []);
+}
+
+export async function previewRoadmap(roadmapId: string, workspaceId: string, includeDrafts: boolean) {
+  const pairs: string[] = [];
+  const view = await project({ roadmapId, workspaceId }, new Date(), includeDrafts, null, pairs);
+  const approved = { pairs: pairs.sort(), includeDrafts };
+  const stamp = createHash("sha256").update(JSON.stringify({ approved, view })).digest("hex");
+  return { view, stamp, approved };
+}
+
+async function project(
+  share: { roadmapId: string; workspaceId: string },
+  now: Date,
+  includeDrafts: boolean,
+  allowed: Set<string> | null,
+  pairs: string[],
+): Promise<PublicRoadmap | null> {
   const roadmap = await getRoadmapInWorkspace(share.roadmapId, share.workspaceId);
   if (!roadmap) return null;
   // A workspace made with no company name is "<first name>'s Workspace": a person's name, so outsiders do not get it.
@@ -35,11 +56,43 @@ export async function readPublicRoadmap(token: string, now: Date): Promise<Publi
   const [fullData, allTeams, privatePlans] = await Promise.all([
     getWorkspaceRoadmapData(share.workspaceId),
     getWorkspaceTeams(share.workspaceId),
-    db.select({ id: plans.id }).from(plans).where(and(eq(plans.workspaceId, share.workspaceId), eq(plans.visibility, "private"))),
+    db
+      .select({ id: plans.id, visibility: plans.visibility, status: plans.status })
+      .from(plans)
+      .where(eq(plans.workspaceId, share.workspaceId)),
   ]);
   // A private plan never reaches the public link: drop its lanes before anything is built from them.
-  const hidden = new Set(privatePlans.map((p) => p.id));
-  const data = { ...fullData, swimLanes: fullData.swimLanes.filter((l) => !hidden.has(l.planId)) };
+  const visible = new Set(
+    privatePlans
+      .filter((p) => p.visibility === "public" && p.status !== "archived" && (includeDrafts || p.status !== "draft"))
+      .map((p) => p.id),
+  );
+  const pairOf = new Map<string, string>();
+  const data = {
+    ...fullData,
+    swimLanes: fullData.swimLanes
+      .filter((l) => visible.has(l.planId))
+      .map((l) => ({
+        ...l,
+        initiatives: l.initiatives.filter((i) => {
+          // A replacement link, a move or newly visible fields need a fresh review.
+          const pair = [
+            l.planId,
+            l.objectiveId,
+            l.keyResult.id,
+            i.krLinkId,
+            i.id,
+            i.teamId,
+            config.groupBy,
+            config.colorBy,
+            config.card.progress,
+          ].join("/");
+          if (allowed && !allowed.has(pair)) return false;
+          pairOf.set(i.id, pair);
+          return true;
+        }),
+      })),
+  };
   const ctx: RoadmapRowsContext = {
     teams: allTeams.map((t) => ({ id: t.id, name: t.name, color: t.color })),
     memberEmails: new Map(),
@@ -68,7 +121,10 @@ export async function readPublicRoadmap(token: string, now: Date): Promise<Publi
 
   const keys = new Map<string, string>();
   const toPublic = (i: LaneInitiative): PublicRoadmapInitiative => {
-    if (!keys.has(i.id)) keys.set(i.id, `i${keys.size}`);
+    if (!keys.has(i.id)) {
+      keys.set(i.id, `i${keys.size}`);
+      pairs.push(pairOf.get(i.id)!);
+    }
     return {
       key: keys.get(i.id)!,
       title: i.title,

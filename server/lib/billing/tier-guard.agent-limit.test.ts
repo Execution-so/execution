@@ -10,7 +10,7 @@ vi.mock("../dashboard/__mocks__/db-stub", () => import("../../db"));
 
 import { eq } from "drizzle-orm";
 import { db } from "../../db";
-import { agentActions, workspaces } from "@shared/schema";
+import { agentActions, users, workspaces } from "@shared/schema";
 import { seedTwoWorkspaces, type TwoWorkspaceFixture } from "../../__test-helpers/workspace-fixture";
 import { seedPaceSystemUser, PACE_SYSTEM_USER_ID } from "../../scripts/seed-pace-system-user";
 import { getTierConfig } from "./tier-config";
@@ -30,14 +30,14 @@ function rows(initiatedByUserId: string, n: number) {
   }));
 }
 
-async function runGuard() {
+async function runGuard(actionId?: string) {
   let status = 0;
   let nextCalled = false;
   const res: any = {
     status(code: number) { status = code; return res; },
     json() { return res; },
   };
-  await requireAgentActionLimit()({ workspaceId: A } as any, res, () => { nextCalled = true; });
+  await requireAgentActionLimit()({ workspaceId: A, params: actionId ? { id: actionId } : {} } as any, res, () => { nextCalled = true; });
   return { status, nextCalled };
 }
 
@@ -72,5 +72,33 @@ describe("requireAgentActionLimit (P5)", () => {
   it("user rows still count to the limit, next to pace-system rows", async () => {
     await db.insert(agentActions).values([...rows(PACE_SYSTEM_USER_ID, 3), ...rows(fx.userId, LIMIT)]);
     expect(await runGuard()).toEqual({ status: 403, nextCalled: false });
+  });
+
+  // protects=decision 0015 R4: an agent member's proposals sit outside the monthly limit;
+  // fails_when=agent rows count, or the exclusion also drops a person's rows
+  it("agent member rows do not count, a person's still do", async () => {
+    await db.update(users).set({ kind: "agent" }).where(eq(users.id, fx.outsiderUserId));
+    try {
+      await db.insert(agentActions).values(rows(fx.outsiderUserId, LIMIT));
+      expect(await runGuard()).toEqual({ status: 0, nextCalled: true });
+      await db.insert(agentActions).values(rows(fx.userId, LIMIT));
+      expect(await runGuard()).toEqual({ status: 403, nextCalled: false });
+    } finally {
+      await db.update(users).set({ kind: "person" }).where(eq(users.id, fx.outsiderUserId));
+    }
+  });
+
+  // protects=decision 0015 R4 at approval time; fails_when=people using up the month blocks approving an agent's proposal
+  it("lets an agent's proposal be approved when people have used the month", async () => {
+    await db.update(users).set({ kind: "agent" }).where(eq(users.id, fx.outsiderUserId));
+    try {
+      await db.insert(agentActions).values(rows(fx.userId, LIMIT));
+      const [agentRow] = await db.insert(agentActions).values(rows(fx.outsiderUserId, 1)).returning({ id: agentActions.id });
+      const [personRow] = await db.insert(agentActions).values(rows(fx.userId, 1)).returning({ id: agentActions.id });
+      expect(await runGuard(agentRow.id)).toEqual({ status: 0, nextCalled: true });
+      expect(await runGuard(personRow.id)).toEqual({ status: 403, nextCalled: false });
+    } finally {
+      await db.update(users).set({ kind: "person" }).where(eq(users.id, fx.outsiderUserId));
+    }
   });
 });

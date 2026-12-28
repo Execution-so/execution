@@ -50,7 +50,7 @@ export const createInitiativeTool: PaceTool<
       },
       endDate: {
         type: "string",
-        description: "ISO YYYY-MM-DD. Defaults to today + 90 days.",
+        description: "ISO YYYY-MM-DD. Defaults to 90 days after the start date.",
       },
     },
     required: ["title", "keyResultId"],

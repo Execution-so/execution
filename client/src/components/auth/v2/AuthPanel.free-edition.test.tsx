@@ -5,8 +5,9 @@ import { Router } from "wouter";
 import { memoryLocation } from "wouter/memory-location";
 import { AuthPanel } from "./AuthPanel";
 
-// The public copy ships edition.public.tsx as edition.tsx: no marketing site.
+// The public copy ships the .public seam files under the paid names: no marketing site.
 vi.mock("@/edition", () => import("@/edition.public"));
+vi.mock("@/edition-shell", () => import("@/edition-shell.public"));
 const signup = vi.fn();
 vi.mock("@/context/AuthContext", () => ({ useAuth: () => ({ login: vi.fn(), signup }) }));
 vi.mock("posthog-js", () => ({ default: { capture: vi.fn() } }));
@@ -80,8 +81,8 @@ describe("AuthPanel side, free edition", () => {
     renderWithProviders(<AuthPanel mode="signup" />, { initialPath: "/signup" });
     expect(screen.queryByText(/SLACK/)).toBeNull();
     expect(screen.queryByText(/drift report/i)).toBeNull();
-    expect(screen.getByText("Connect read-only. See the work behind each Key Result.")).toBeInTheDocument();
-    expect(screen.getByText("PACE · MOMENTUM")).toBeInTheDocument();
+    expect(screen.getByText("Follow a goal from task to result.")).toBeInTheDocument();
+    expect(screen.getByText("LAST CHECK-IN")).toBeInTheDocument();
   });
 });
 

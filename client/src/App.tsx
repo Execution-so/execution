@@ -8,7 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppRoute } from "@/layouts/AppRoute";
-import { analyticsKey, editionRoutes, UpgradePrompt } from "@/edition";
+import { analyticsKey, editionRoutes, UpgradePrompt } from "@/edition-shell";
 import { isPrivatePage } from "@/lib/private-pages";
 import { SHARED_REPORT_PATH } from "@shared/shared-report";
 import { SHARED_ROADMAP_PATH } from "@shared/shared-roadmap";
@@ -26,6 +26,9 @@ if (typeof window !== "undefined" && analyticsKey && !privatePage) {
     capture_pageview: true,
     capture_pageleave: true,
     autocapture: true,
+    // No survey runs (the project's remote config said surveys: false on
+    // 2026-12-01); this keeps the surveys script off. Remove it to run one.
+    disable_surveys: true,
   });
 }
 
@@ -38,8 +41,15 @@ if (typeof window !== "undefined" && import.meta.env.VITE_SENTRY_DSN && !private
     tracesSampleRate: 0.1,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 1.0,
-    integrations: [Sentry.browserTracingIntegration(), Sentry.replayIntegration()],
+    integrations: [Sentry.browserTracingIntegration()],
   });
+  // Replay comes from Sentry's CDN after load, not in the entry chunk (about 50 KB gzip).
+  // An error in the first moments has no replay; the error itself is still sent.
+  window.addEventListener("load", () => {
+    Sentry.lazyLoadIntegration("replayIntegration")
+      .then((replayIntegration) => Sentry.addIntegration(replayIntegration()))
+      .catch(() => {}); // blocked CDN: errors still report, just without a replay
+  }, { once: true });
 }
 
 // Lazy-load all route pages for code splitting
@@ -50,6 +60,7 @@ const MomentumPage = lazy(() => import("@/pages/dashboard/MomentumPage"));
 const TeamDashboardPage = lazy(() => import("@/pages/dashboard/TeamDashboardPage"));
 const Integrations = lazy(() => import("@/pages/dashboard/Integrations"));
 const Roadmap = lazy(() => import("@/pages/dashboard/Roadmap"));
+const RoadmapPlanning = lazy(() => import("@/pages/dashboard/RoadmapPlanning"));
 const Roadmaps = lazy(() => import("@/pages/dashboard/Roadmaps"));
 const Settings = lazy(() => import("@/pages/dashboard/Settings"));
 const Onboarding = lazy(() => import("@/pages/onboarding/Onboarding"));
@@ -115,6 +126,7 @@ export function Router() {
       <AppRoute path="/dashboard/team" component={TeamDashboardPage} />
       <AppRoute path="/integrations" component={Integrations} />
       <AppRoute path="/roadmap" component={Roadmaps} />
+      <AppRoute path="/roadmap/planning" component={RoadmapPlanning} />
       <AppRoute path="/roadmap/:id" component={Roadmap} />
       <AppRoute path="/settings" component={Settings} />
       <AppRoute path="/plans" component={PlanList} />

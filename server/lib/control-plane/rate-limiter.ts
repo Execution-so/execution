@@ -24,7 +24,7 @@ setInterval(() => {
 
 /**
  * In-memory sliding window rate limiter for the Control Plane API.
- * 60 requests per minute per workspace.
+ * 60 requests per minute per workspace, and per key for an agent member.
  */
 export function controlPlaneRateLimiter(
   req: Request,
@@ -37,7 +37,8 @@ export function controlPlaneRateLimiter(
   }
 
   const now = Date.now();
-  const key = `cp:${workspaceId}`;
+  // An agent member's key has its own window, so one busy agent leaves the workspace's alone.
+  const key = req.agentUserId && req.apiKeyId ? `cp:key:${req.apiKeyId}` : `cp:${workspaceId}`;
   let entry = windows.get(key);
 
   if (!entry) {

@@ -23,7 +23,7 @@ import {
 } from "../lib/initiatives/assignees";
 import { notifyInitiativeAssigned } from "../lib/notifications/assignment";
 import { initiativeTaskCount } from "../lib/tasks/storage";
-import { findNonWorkspaceMembers } from "../lib/workspace/validate-members";
+import { findNonWorkspaceMembers, isPersonMember } from "../lib/workspace/validate-members";
 import {
   getKeyResultInWorkspace,
   getInitiativeInWorkspace,
@@ -95,6 +95,9 @@ function fireNarrativeStale(
     );
 }
 
+// An agent owns nothing in v1 (decision 0015, D5), and an owner from outside the workspace never.
+const OWNER_NOT_A_PERSON = "The owner must be a person in this workspace";
+
 // ============================================================================
 // VALIDATION SCHEMAS
 // ============================================================================
@@ -104,8 +107,8 @@ const createInitiativeSchema = z.object({
   description: z.string().optional(),
   ownerId: z.string().uuid().optional(),
   teamId: z.string().uuid().optional(),
-  startDate: z.string(),
-  endDate: z.string(),
+  startDate: z.string().date(),
+  endDate: z.string().date(),
   keyResultIds: z.array(z.string().uuid()).min(1, "Exactly one Key Result must be linked").max(1, "Only one Key Result can be linked per initiative"),
   externalLink: z.string().url().optional(),
   externalIntegrationType: z.enum(["jira", "linear", "clickup"]).optional(),
@@ -121,8 +124,8 @@ export const updateInitiativeSchema = z.object({
   teamId: z.string().uuid().optional(),
   status: z.enum(["not_started", "in_progress", "blocked", "completed", "cancelled"]).optional(),
   blockerReason: z.string().max(500).nullable().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
+  startDate: z.string().date().optional(),
+  endDate: z.string().date().optional(),
   progressPercentage: z.number().min(0).max(100).optional(),
   // numeric(3,2): 0 counts for nothing toward the KR's work progress.
   weight: z.number().min(0).max(9.99).optional(),
@@ -311,6 +314,9 @@ router.post(
 
       const data = validation.data;
 
+      if (data.endDate < data.startDate) {
+        return res.status(400).json({ success: false, error: "End date cannot be before start date" });
+      }
       // Scope-check every linked KR before any writes (H5), so a foreign KR
       // id 404s without creating an orphan initiative.
       for (const krId of data.keyResultIds) {
@@ -364,6 +370,10 @@ router.post(
           }
         }
         throw err;
+      }
+
+      if (data.ownerId && !(await isPersonMember(req.workspaceId!, data.ownerId))) {
+        return res.status(400).json({ success: false, error: OWNER_NOT_A_PERSON });
       }
 
       // Validate assigneeIds BEFORE createInitiative so partial failures don't
@@ -571,6 +581,7 @@ router.get(
         success: true,
         data: {
           initiative,
+          taskCount: await initiativeTaskCount(initiative.id, req.workspaceId!),
           keyResultIds: krLinks.map((l) => l.keyResultId),
           kr,
           owner: ownerRow ?? null,
@@ -617,6 +628,11 @@ router.patch(
 
       const data = validation.data;
 
+      if (existing.externalIntegrationType && existing.externalIntegrationId &&
+        (data.startDate !== undefined || data.endDate !== undefined || data.status !== undefined || data.progressPercentage !== undefined)) {
+        return res.status(409).json({ success: false, error: "Update the schedule and progress in the connected tool." });
+      }
+
       // Validate date ordering: end date must not be before start date
       const effectiveStart = data.startDate ?? existing.startDate;
       const effectiveEnd = data.endDate ?? existing.endDate;
@@ -649,13 +665,18 @@ router.patch(
       // R5: every check runs before any write, so a failed request leaves the
       // old link and the old field values.
       if (assigneeIds !== undefined && assigneeIds.length > 0) {
-        const nonMembers = await findNonWorkspaceMembers(req.workspaceId!, assigneeIds);
+        const current = (await getInitiativeAssignees(initiativeId)).map((a) => a.userId);
+        const nonMembers = await findNonWorkspaceMembers(req.workspaceId!, assigneeIds, current);
         if (nonMembers.length > 0) {
           return res.status(400).json({
             success: false,
             error: "One or more users are not members of this workspace",
           });
         }
+      }
+      // The current owner stays valid, so an edit to another field never fails on it.
+      if (data.ownerId && data.ownerId !== existing.ownerId && !(await isPersonMember(req.workspaceId!, data.ownerId))) {
+        return res.status(400).json({ success: false, error: OWNER_NOT_A_PERSON });
       }
       let swapKeyResultId: string | undefined;
       if (keyResultId !== undefined) {
@@ -696,6 +717,7 @@ router.patch(
       try {
         updated = await updateInitiativeInWorkspace(initiativeId, req.workspaceId!, updates, {
           keyResultId: swapKeyResultId,
+          auditUserId: req.user!.id,
           expected,
         });
       } catch (err) {
@@ -708,15 +730,6 @@ router.patch(
         return res.status(404).json({ success: false, error: "Initiative not found" });
       }
       const { previousKeyResultId, ...initiative } = updated;
-
-      await createAuditLog({
-        workspaceId: req.workspaceId!,
-        userId: req.user!.id,
-        action: "initiative_updated",
-        entityType: "initiative",
-        entityId: initiativeId,
-        metadata: restData,
-      });
 
       if (swapKeyResultId && previousKeyResultId !== swapKeyResultId) {
         await createAuditLog({

@@ -200,6 +200,13 @@ vi.mock("../middleware/auth", () => ({
   requireWorkspace: (_req: any, _res: any, next: any) => next(),
   requireAdmin: (_req: any, _res: any, next: any) => next(),
   requireOwner: (_req: any, _res: any, next: any) => next(),
+  refuseLocked: (res: any) => res.status(402).json({ success: false, code: "TRIAL_ENDED", error: "trial ended" }),
+}));
+
+const lockState = vi.hoisted(() => ({ locked: false }));
+vi.mock("../lib/billing/trial-manager", async (orig) => ({
+  ...(await orig<typeof import("../lib/billing/trial-manager")>()),
+  isWorkspaceIdLocked: async () => lockState.locked,
 }));
 
 vi.mock("../middleware/require-pace-enabled", () => ({
@@ -212,6 +219,7 @@ import {
   getPulseConversation,
   getUser,
   getPulseMessages,
+  getWorkspaceIntegrations,
   getWorkspaceMember,
   getWorkspace,
   addPulseMessage,
@@ -422,6 +430,25 @@ describe("GET /api/pulse/chat/stream — auth + access", () => {
 });
 
 describe("GET /api/pulse/chat/stream — workflow execution", () => {
+  it("uses the current question for tracker lookups and leaves the conversation text alone", async () => {
+    const question = "Who owns WEB-37?";
+    (getWorkspaceIntegrations as any).mockResolvedValueOnce([{ integrationType: "linear", status: "active" }]);
+    (getPulseMessages as any).mockResolvedValueOnce([
+      { id: "msg-1", role: "user", content: question, conversationId: "conv-1" },
+      { id: "msg-0", role: "assistant", content: "Another key was WEB-12.", conversationId: "conv-1" },
+    ]);
+    const { token } = mintStreamToken({
+      userId: "u-1", workspaceId: "ws-1", conversationId: "conv-1",
+      lastMessageId: "msg-1", purpose: "pace-chat-stream",
+    });
+    await ssePromise(request(makeApp()).get(`/api/pulse/chat/stream?token=${token}`));
+    const turn = vi.mocked(runToolLoop).mock.calls[0][0];
+    expect(turn.system).toContain('list_tasks({"key":"WEB-37"})');
+    expect(turn.system).toContain('search_linear_issues({"query":"WEB-37"})');
+    expect(turn.system).not.toContain("WEB-12");
+    expect(turn.initialMessages.at(-1)?.content).toBe(question);
+  });
+
   it("5. emits scripted workflow events in order", async () => {
     (runToolLoop as any).mockImplementation(async (params: any) => {
       const bus = params.ctx.events;
@@ -570,6 +597,26 @@ describe("GET /api/pulse/chat/stream — workflow execution", () => {
 });
 
 describe("GET /api/pulse/chat/stream — codex P1 hardening", () => {
+  // protects=a stream token minted just before the trial ended runs no turn (D7);
+  // fails_when=the stream GET drops its lock check, so the 60 s token window spends AI and runs write tools.
+  it("returns 402 and runs no turn when the workspace is locked", async () => {
+    lockState.locked = true;
+    try {
+      const { token } = mintStreamToken({
+        userId: "u-1",
+        workspaceId: "ws-1",
+        conversationId: "conv-1",
+        lastMessageId: "msg-1",
+        purpose: "pace-chat-stream",
+      });
+      const res = await request(makeApp()).get(`/api/pulse/chat/stream?token=${token}`);
+      expect(res.status).toBe(402);
+      expect(runToolLoop).not.toHaveBeenCalled();
+    } finally {
+      lockState.locked = false;
+    }
+  });
+
   it("9. (X1) returns 403 when workspace pace_enabled is false", async () => {
     (getWorkspace as any).mockResolvedValue({
       id: "ws-1",
@@ -1035,6 +1082,19 @@ describe("ch.2 SSE integration: citations + verifier (T9)", () => {
     expect(completeIdx).toBeGreaterThan(doneIdx);
   });
 
+  it("keeps decision content and failed search details out of usage logs", async () => {
+    setHappyLoop({ toolCallsExecuted: [
+      { name: "search_decisions", durationMs: 2, input: { topic: "private topic" }, output: { entries: ["private result"] } },
+      { name: "capture_decision", durationMs: 4, input: { title: "private title" }, error: "private error" },
+    ] });
+    const { token } = mintToken();
+    await ssePromise(request(makeApp()).get(`/api/pulse/chat/stream?token=${token}`));
+    expect(consumeTokens).toHaveBeenCalledWith(expect.objectContaining({ toolCalls: [
+      { name: "search_decisions", durationMs: 2, ok: true },
+      { name: "capture_decision", durationMs: 4, ok: false },
+    ] }));
+  });
+
   it("T9-10. budget tracking: SSE path uses consumeTokens (F5 fix), not bare trackAIUsage", async () => {
     setHappyLoop({ finalText: "Done.", inputTokens: 20, outputTokens: 8, totalDurationMs: 600 });
 
@@ -1396,7 +1456,7 @@ describe("Pace's tools follow the workspace's tier", () => {
   // Paid tools exist only in the Cloud edition; the public copy has none to lock.
   const cloudOnly = (...names: string[]) => (isCloud ? names : []);
   const DRIFT_AND_DECISIONS = ["get_drift_findings", "capture_decision"];
-  const TEAM_TOOLS = cloudOnly("note_memory", "recall_memory", "auto_checkin", "slack_send_message", "search_slack_channels");
+  const TEAM_TOOLS = cloudOnly("search_decisions", "note_memory", "recall_memory", "auto_checkin", "slack_send_message", "search_slack_channels");
   const BUSINESS_TOOLS = cloudOnly("get_document_insights");
 
   afterEach(() => vi.unstubAllEnvs());
@@ -1410,6 +1470,7 @@ describe("Pace's tools follow the workspace's tier", () => {
     // The free tools are still there.
     expect(turn.runnable).toEqual(expect.arrayContaining(["create_okr", "get_plan_details", "search_github_prs"]));
     expect(turn.system).not.toContain("capture_decision");
+    expect(turn.system).not.toContain("search_decisions");
     expect(turn.system).not.toContain("drift findings");
   });
 
@@ -1419,6 +1480,7 @@ describe("Pace's tools follow the workspace's tier", () => {
     expect(turn.runnable).toEqual(expect.arrayContaining([...DRIFT_AND_DECISIONS, ...TEAM_TOOLS]));
     for (const name of BUSINESS_TOOLS) expect(turn.runnable, name).not.toContain(name);
     expect(turn.system).toContain("capture_decision");
+    if (isCloud) expect(turn.system).toContain("search_decisions");
     expect(turn.system).toContain("drift findings");
   });
 

@@ -60,6 +60,12 @@ vi.mock("../lib/signals/ingest", async (importOriginal) => {
   return { ...actual, rescanWorkspace: rescan.spy };
 });
 
+const lockState = vi.hoisted(() => ({ locked: false }));
+vi.mock("../lib/billing/trial-manager", async (orig) => ({
+  ...(await orig<typeof import("../lib/billing/trial-manager")>()),
+  isWorkspaceIdLocked: async () => lockState.locked,
+}));
+
 import { oauthCallbackRouter } from "./integrations";
 
 function callbackHandler() {
@@ -82,6 +88,20 @@ describe("GET /api/integrations/callback/:type (oauthCallbackRouter)", () => {
     storageMock.getWorkspaceMember.mockResolvedValue({ role: "admin" });
     storageMock.getIntegrationByType.mockResolvedValue(undefined);
     storageMock.createIntegration.mockResolvedValue({ id: "int-new" });
+  });
+
+  // protects=a connect started before the trial ended saves no credentials after it (D7);
+  // fails_when=the native callback drops its lock check, as the GitHub one has.
+  it("saves nothing for a workspace whose trial ended", async () => {
+    lockState.locked = true;
+    try {
+      const r = res();
+      await callbackHandler()({ params: { type: "github" }, query: { code: "abc", state: "signed" }, ip: "1.2.3.4" } as any, r, () => {});
+      expect(r.status).toHaveBeenCalledWith(402);
+      expect(storageMock.createIntegration).not.toHaveBeenCalled();
+    } finally {
+      lockState.locked = false;
+    }
   });
 
   it("sets lastSyncedAt on a fresh connect, not just on reconnect-as-update", async () => {
@@ -108,7 +128,18 @@ describe("GET /api/integrations/callback/:type (oauthCallbackRouter)", () => {
     expect(data).toEqual(expect.objectContaining({ status: "active", substrate: "native", composioConnectedAccountId: null }));
   });
 
+  it("does not save an unusable Jira connection when site discovery fails", async () => {
+    state.verify.mockReturnValue({ workspaceId: "ws-1", type: "jira", userId: "u1", ts: Date.now() });
+    const r = res();
+    await callbackHandler()({ params: { type: "jira" }, query: { code: "abc", state: "signed" } } as any, r, () => {});
+    expect(r.status).toHaveBeenCalledWith(502);
+    expect(storageMock.createIntegration).not.toHaveBeenCalled();
+    expect(scopedMock.updateIntegrationInWorkspace).not.toHaveBeenCalled();
+  });
+
   it("a native reconnect over a native row leaves substrate alone", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json([{ id: "site" }]))
+      .mockResolvedValueOnce(Response.json({ values: [] })));
     storageMock.getIntegrationByType.mockResolvedValue({ id: "int-1", substrate: "native", composioConnectedAccountId: null });
     state.verify.mockReturnValue({ workspaceId: "ws-1", type: "jira", userId: "u1", ts: Date.now() });
     const req: any = { params: { type: "jira" }, query: { code: "abc", state: "signed" }, ip: "1.2.3.4" };

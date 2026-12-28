@@ -12,6 +12,7 @@ import { trackAIUsage } from "../../storage";
 import { PACE_SYSTEM_USER_ID } from "../../scripts/seed-pace-system-user";
 import { getTierConfig, type SubscriptionTier } from "./tier-config";
 import type { ModelRole } from "../ai/provider";
+import { isWorkspaceLocked } from "./trial-manager";
 
 type TaskKind = (typeof paceTaskTraces.$inferInsert)["kind"];
 type TaskStatus = NonNullable<(typeof paceTaskTraces.$inferInsert)["status"]>;
@@ -50,11 +51,17 @@ export async function getBackgroundLedger(workspaceId: string, now: Date): Promi
 /** The workspace override, else the tier cap. An unknown workspace gets 0. */
 export async function nightlyCapFor(workspaceId: string): Promise<number> {
   const [w] = await db
-    .select({ cap: workspaces.nightlyBackgroundCap, tier: workspaces.subscriptionTier })
+    .select({
+      cap: workspaces.nightlyBackgroundCap,
+      tier: workspaces.subscriptionTier,
+      trialEndsAt: workspaces.trialEndsAt,
+      trialConverted: workspaces.trialConverted,
+      stripeSubscriptionStatus: workspaces.stripeSubscriptionStatus,
+    })
     .from(workspaces)
     .where(eq(workspaces.id, workspaceId))
     .limit(1);
-  if (!w) return 0;
+  if (!w || isWorkspaceLocked({ subscriptionTier: w.tier, trialEndsAt: w.trialEndsAt, trialConverted: w.trialConverted, stripeSubscriptionStatus: w.stripeSubscriptionStatus })) return 0;
   return w.cap ?? getTierConfig((w.tier ?? "free") as SubscriptionTier).nightlyBackgroundTokenCap;
 }
 

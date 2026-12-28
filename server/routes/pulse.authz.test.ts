@@ -23,6 +23,11 @@ vi.mock("../lib/ai/policy-store", () => ({
   readWorkspaceModelConfig: vi.fn(async () => ({ policy: null, byokProviderKey: null })),
   writeWorkspaceModelKey: vi.fn(async () => {}),
 }));
+vi.mock("../middleware/rate-limit", () => ({
+  streamTokenLimiter: (_req: any, _res: any, next: any) => next(),
+  onboardingLimiter: (_req: any, _res: any, next: any) => next(),
+  preWorkspaceOnboardingLimiter: (_req: any, _res: any, next: any) => next(),
+}));
 
 import type { Request, Response } from "express";
 
@@ -229,7 +234,7 @@ function statusCodeOf(res: any): number | undefined {
 
 /** Minimal happy-path storage wiring. */
 function defaultStorageWiring() {
-  storageMocks.getPulseConversation.mockResolvedValue({ id: "conv-1", userId: "user-1", workspaceId: "ws-1" });
+  storageMocks.getPulseConversation.mockResolvedValue({ id: "conv-1", userId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111" });
   storageMocks.getWorkspaceMember.mockResolvedValue({ userId: "user-1", workspaceId: "ws-1", role: "owner" });
   storageMocks.getPulseMessages.mockResolvedValue([
     { role: "assistant", content: "Hi! What does your company do?" },
@@ -340,7 +345,7 @@ describe("POST /api/pulse/onboarding — workspace + conversation authz (Phase 1
   });
 
   it("allows a member with an owned conversation", async () => {
-    storageMocks.getPulseConversation.mockResolvedValue({ id: "conv-1", userId: "user-1", workspaceId: "ws-1" });
+    storageMocks.getPulseConversation.mockResolvedValue({ id: "conv-1", userId: "user-1", workspaceId: "11111111-1111-4111-8111-111111111111" });
     storageMocks.getWorkspaceMember.mockResolvedValue({ userId: "user-1", workspaceId: "ws-1", role: "owner" });
     storageMocks.getPulseMessages.mockResolvedValue([]);
     const res = makeRes();

@@ -53,6 +53,8 @@ import {
   useUpdateTeamMemberRole,
   useRemoveTeamMember,
   useWorkspaceMembers,
+  peopleOnly,
+  isAgentMember,
   type Team,
 } from "@/hooks/use-api";
 
@@ -99,7 +101,8 @@ export function TeamsPanel({ workspaceId, isAdmin, maxTeams = -1 }: TeamsPanelPr
     isAdmin ? workspaceId : null,
   );
   const allWorkspaceMembers = useMemo(
-    () => workspaceMembersResp?.members ?? [],
+    // An agent keeps the one team it was added to (decision 0015).
+    () => peopleOnly(workspaceMembersResp?.members ?? []),
     [workspaceMembersResp],
   );
 
@@ -878,6 +881,7 @@ function TeamMemberManager({
                       >
                         {member.fullName || member.email}
                       </span>
+                      {isAgentMember(member) && <span className="stamp stamp-quiet">{settingsCopy.cards.agents.tag}</span>}
                       {(wsRole === "owner" || wsRole === "admin") && (
                         <span
                           style={{
@@ -896,15 +900,18 @@ function TeamMemberManager({
                         </span>
                       )}
                     </div>
-                    <span
-                      className="text-[10px] truncate block"
-                      style={{ color: tokens.fg[4] }}
-                    >
-                      {member.email}
-                    </span>
+                    {!isAgentMember(member) && (
+                      <span
+                        className="text-[10px] truncate block"
+                        style={{ color: tokens.fg[4] }}
+                      >
+                        {member.email}
+                      </span>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                {/* An agent keeps the team and role it was added with (decision 0015); Settings, Agents removes it. */}
+                {!isAgentMember(member) && <div className="flex items-center gap-2 shrink-0">
                   <Select
                     value={member.role}
                     onValueChange={(newRole) =>
@@ -960,7 +967,7 @@ function TeamMemberManager({
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
-                </div>
+                </div>}
               </li>
             );
           })}

@@ -6,6 +6,7 @@
  * getvelocitycursor) are not matches: the word must not be followed by a
  * letter, digit or underscore.
  */
+import { BRAND, BRAND_DOMAIN } from "../../shared/brand";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
@@ -65,6 +66,24 @@ export function findNewBrandLiterals(rootDir: string, options: ScanOptions = {})
   return scan(rootDir, NEW_BRAND_LITERAL_RE, options);
 }
 
+// The standalone preview is prebuilt and cannot import the app module.
+// Match only its exact brand fields, leaving all other copy under the guard.
+function withoutPreviewBrand(file: string, source: string): string {
+  if (file === "client/public/newhome/index.html") {
+    const title = `${BRAND.name} · Archived homepage design`;
+    const visit = `Visit ${BRAND_DOMAIN} for current features, pricing and access.`;
+    return source.replace(`<title>${title}</title>`, "<title></title>")
+      .replace(`property="og:title" content="${title}"`, 'property="og:title" content=""')
+      .replace(`name="description" content="An earlier design preview. ${visit}"`, 'name="description" content=""')
+      .replace(`property="og:description" content="${visit}"`, 'property="og:description" content=""')
+      .replace(`<!-- The ${BRAND_DOMAIN} type:`, "<!-- The type:");
+  }
+  if (/^client\/public\/newhome\/assets\/index-[\w-]+\.js$/.test(file)) {
+    return source.replace(`{name:"${BRAND.name}",base:"Execution",suffix:".so",email:"${BRAND.contactEmail}"}`, "{}");
+  }
+  return source;
+}
+
 function scan(rootDir: string, re: RegExp, options: ScanOptions): string[] {
   const dirs = options.dirs ?? DEFAULT_SCAN_DIRS;
   const allow = new Set(options.allow ?? DEFAULT_ALLOW_LIST);
@@ -77,7 +96,7 @@ function scan(rootDir: string, re: RegExp, options: ScanOptions): string[] {
   for (const file of files) {
     const rel = toPosix(relative(rootDir, file));
     if (allow.has(rel)) continue;
-    const lines = readFileSync(file, "utf8").split("\n");
+    const lines = withoutPreviewBrand(rel, readFileSync(file, "utf8")).split("\n");
     lines.forEach((line, i) => {
       if (re.test(line)) hits.push(`${rel}:${i + 1}: ${line.trim()}`);
     });

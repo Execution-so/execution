@@ -30,6 +30,9 @@ export const paceMemory: PaceMemory | null = null;
  */
 export const paceAgent: { tools: AnyPaceTool[] } | null = null;
 
+/** Workspace decision history is available with the hosted decision log. */
+export const paceDecisions: { tools: AnyPaceTool[] } | null = null;
+
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type NewKeyResult = PerformCreateOkrInput["keyResults"][number];
 

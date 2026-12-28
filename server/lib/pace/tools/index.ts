@@ -24,7 +24,7 @@ import { getInitiativeGithubActivityTool } from "./get-initiative-github-activit
 import { getGithubVelocitySummaryTool } from "./get-github-velocity-summary";
 import { noteIntegrationKnowledgeTool } from "./note-integration-knowledge";
 import { recallIntegrationKnowledgeTool } from "./recall-integration-knowledge";
-import { paceAgent, paceDocuments, paceMemory, paceSlack, paceWatches } from "../../../edition-pace";
+import { paceAgent, paceDecisions, paceDocuments, paceMemory, paceSlack, paceWatches } from "../../../edition-pace";
 import type { TierFeature } from "../../billing/tier-config";
 
 export const paceTools: AnyPaceTool[] = [
@@ -58,6 +58,7 @@ export const paceTools: AnyPaceTool[] = [
   ...(paceSlack?.tools ?? []),
   // R2 Documents read tool (2026-05-23)
   ...(paceDocuments?.tools ?? []),
+  ...(paceDecisions?.tools ?? []),
   // W22 GitHub read tools (2026-05-24) — all parallelSafe
   searchGithubPrsTool as AnyPaceTool,
   searchGithubCommitsTool as AnyPaceTool,
@@ -87,7 +88,7 @@ export function lockedToolNames(features: Record<TierFeature, boolean>): Set<str
     // Free tools that are a side door into a paid surface: Drift Radar's
     // findings, and the decision log that only Strategy Rooms can show.
     ["driftRadarBasic", [getDriftFindingsTool.name]],
-    ["strategyRooms", [captureDecisionTool.name]],
+    ["strategyRooms", [captureDecisionTool.name, ...names(paceDecisions)]],
   ];
   return new Set(owned.flatMap(([feature, tools]) => (features[feature] ? [] : tools)));
 }

@@ -29,7 +29,7 @@ describe("the shared tier table", () => {
   it("names and limits every tier", () => {
     for (const tier of TIERS) {
       expect(TIER_NAMES[tier], tier).toBeTruthy();
-      expect(TIER_LIMITS[tier], tier).toEqual({ maxTeams: expect.any(Number), maxAgentActionsPerMonth: expect.any(Number), maxWatchRules: expect.any(Number) });
+      expect(TIER_LIMITS[tier], tier).toEqual({ maxTeams: expect.any(Number), maxAgentActionsPerMonth: expect.any(Number), maxWatchRules: expect.any(Number), maxAgentMembers: expect.any(Number) });
     }
   });
 });

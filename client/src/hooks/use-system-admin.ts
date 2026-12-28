@@ -199,6 +199,12 @@ export interface AdminWorkspace {
   memberCount: number;
   ownerEmail: string | null;
   usagePercent: number;
+  /** Trial ended unpaid, or Cloud free: read-only until converted (decision 0016). */
+  locked: boolean;
+  /** Cloud trial is currently active and not yet converted. */
+  isTrialing?: boolean;
+  /** The Stripe subscription's last status, null when the workspace has none. */
+  stripeSubscriptionStatus: string | null;
   createdAt: string;
 }
 

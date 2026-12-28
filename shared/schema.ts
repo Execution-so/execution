@@ -27,6 +27,9 @@ import type { ActionMapping } from "./integration-catalog";
 // ENUMS
 // ============================================================================
 
+// An agent member (decision 0015) is a users row that never signs in; its key acts as it.
+export const userKindEnum = pgEnum("user_kind", ["person", "agent"]);
+
 export const userStatusEnum = pgEnum("user_status", [
   "pending",
   "active",
@@ -521,6 +524,7 @@ export const users = pgTable(
     githubId: varchar("github_id", { length: 255 }),
     googleId: varchar("google_id", { length: 255 }),
     status: userStatusEnum("status").default("pending").notNull(),
+    kind: userKindEnum("kind").default("person").notNull(),
     emailVerified: boolean("email_verified").default(false).notNull(),
     isSystemAdmin: boolean("is_system_admin").default(false).notNull(),
     dashboardDefault: varchar("dashboard_default", { length: 10 }),
@@ -624,10 +628,15 @@ export const workspaces = pgTable(
     checkinReminderDay: varchar("checkin_reminder_day", { length: 10 }).default("monday"),
     checkinReminderTime: varchar("checkin_reminder_time", { length: 10 }).default("09:00"),
     autoArchiveOkrs: boolean("auto_archive_okrs").default(true),
-    // Billing
-    plan: varchar("plan", { length: 50 }).default("pro_plus"),
-    subscriptionTier: subscriptionTierEnum("subscription_tier").default("pro_plus"),
+    // Billing. Free by default: a sign up whose initializeTrial fails must not land on a paid tier.
+    plan: varchar("plan", { length: 50 }).default("free"),
+    subscriptionTier: subscriptionTierEnum("subscription_tier").default("free"),
     stripeCustomerId: varchar("stripe_customer_id", { length: 255 }),
+    // In-app Stripe (spec 2026-12-04-in-app-stripe-design.md): the subscription that
+    // controls this workspace, its last status and when a portal cancel takes effect.
+    stripeSubscriptionId: varchar("stripe_subscription_id", { length: 255 }),
+    stripeSubscriptionStatus: varchar("stripe_subscription_status", { length: 32 }),
+    stripeCancelAt: timestamp("stripe_cancel_at", { withTimezone: true }),
     monthlyTokenBudget: integer("monthly_token_budget").default(5000),
     monthlyTokensUsed: integer("monthly_tokens_used").default(0),
     monthlyOverageTokens: integer("monthly_overage_tokens").default(0),
@@ -2672,6 +2681,7 @@ export const roadmaps = pgTable(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 120 }).notNull(),
+    revision: integer("revision").notNull().default(0),
     viewType: roadmapViewTypeEnum("view_type").notNull().default("timeline"),
     // Parsed through parseRoadmapConfig (shared/roadmaps.ts) on every read.
     config: jsonb("config").notNull().default({}),
@@ -2692,8 +2702,24 @@ export const roadmaps = pgTable(
 
 export type Roadmap = typeof roadmaps.$inferSelect;
 
+export const roadmapPersonalViews = pgTable("roadmap_personal_views", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  roadmapId: varchar("roadmap_id", { length: 36 }).notNull().references(() => roadmaps.id, { onDelete: "cascade" }),
+  userId: varchar("user_id", { length: 36 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 120 }).notNull(),
+  filters: jsonb("filters").notNull(),
+}, t => [index("roadmap_personal_user_idx").on(t.userId, t.roadmapId)]);
+
+// One ordered planning board per workspace. A single revision protects cross-column moves.
+export const roadmapPlanning = pgTable("roadmap_planning", {
+  workspaceId: varchar("workspace_id", { length: 36 }).primaryKey().references(() => workspaces.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull().default(0),
+  items: jsonb("items").notNull().default([]),
+});
+
 // One public share link per roadmap. Only the SHA-256 of the token is stored.
 export const roadmapShares = pgTable("roadmap_shares", {
+  approved: jsonb("approved").$type<{ pairs: string[]; includeDrafts: boolean }>(),
   id: varchar("id", { length: 36 })
     .primaryKey()
     .default(sql`gen_random_uuid()`),
@@ -2845,11 +2871,15 @@ export const workspaceApiKeys = pgTable("workspace_api_keys", {
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   revokedByUserId: varchar("revoked_by_user_id", { length: 36 })
     .references(() => users.id, { onDelete: "set null" }),
+  // Set: the key acts as this agent member. Null: a workspace-wide key (Pace acts).
+  agentUserId: varchar("agent_user_id", { length: 36 })
+    .references(() => users.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index("workspace_api_keys_workspace_idx").on(table.workspaceId),
   index("workspace_api_keys_hash_idx").on(table.keyHash),
+  index("workspace_api_keys_agent_user_idx").on(table.agentUserId),
 ]);
 
 // ============================================================================

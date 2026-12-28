@@ -638,6 +638,9 @@ function WorkspacesTab() {
               </div>
               <div className="text-xs" style={{ color: tokens.fg.muted }}>
                 {ws.memberCount} member{ws.memberCount !== 1 ? "s" : ""}
+                {ws.stripeSubscriptionStatus && (
+                  <span data-testid={`admin-ws-stripe-${ws.id}`}> · Stripe: {ws.stripeSubscriptionStatus.replace("_", " ")}</span>
+                )}
               </div>
             </div>
 
@@ -717,6 +720,30 @@ function WorkspacesTab() {
 
             {/* Actions */}
             <div className="col-span-2 flex items-center justify-end gap-2">
+              {(ws.locked || ws.isTrialing) && ws.subscriptionTier !== "free" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  disabled={changeTier.isPending}
+                  aria-label={`Convert trial for ${ws.name}`}
+                  onClick={() => {
+                    // Same tier: setWorkspaceTier marks the trial converted, which unlocks it or converts mid-trial.
+                    changeTier.mutate(
+                      { workspaceId: ws.id, tier: ws.subscriptionTier },
+                      {
+                        onSuccess: () =>
+                          toast.success(
+                            ws.locked ? `${ws.name} converted, workspace unlocked` : `${ws.name} trial converted`,
+                          ),
+                        onError: () => toast.error("Failed to convert the trial"),
+                      },
+                    );
+                  }}
+                >
+                  Convert trial
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"

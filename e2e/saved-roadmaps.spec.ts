@@ -1,19 +1,23 @@
 import { test, expect } from "@playwright/test";
 import { signUp } from "./signup";
 
+// Keep this group of fresh accounts separate from the other local signup fixtures.
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "203.0.113.80" } });
+
 test("create a roadmap from a template, configure it, and find it again", async ({ page }) => {
   await signUp(page);
   await page.goto("/roadmap");
   await expect(page.getByText("All initiatives")).toBeVisible();
 
   await page.getByRole("button", { name: "New roadmap" }).click();
-  await page.getByRole("radio", { name: "Timeline by team" }).click();
+  await page.getByRole("radio", { name: "Timeline by plan" }).click();
   await page.getByLabel("Roadmap name").fill("Team view");
   await page.getByRole("button", { name: "Create roadmap" }).click();
   await expect(page).toHaveURL(/\/roadmap\/(?!default)[\w-]+$/);
 
   await page.getByRole("button", { name: "Configure" }).click();
   await page.getByLabel("GROUP ROWS BY").selectOption({ label: "Owner" });
+  await page.getByRole("button", { name: "Save for everyone" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
   await page.reload();
@@ -123,7 +127,7 @@ test("opens an initiative in the side panel and changes its status", async ({ pa
 
   await page.goto("/roadmap");
   await page.getByRole("button", { name: "New roadmap" }).click();
-  await page.getByRole("radio", { name: "Timeline by team" }).click();
+  await page.getByRole("radio", { name: "Timeline by plan" }).click();
   await page.getByLabel("Roadmap name").fill("Panel view");
   await page.getByRole("button", { name: "Create roadmap" }).click();
   await expect(page).toHaveURL(/\/roadmap\/(?!default)[\w-]+$/);
@@ -151,6 +155,7 @@ test("opens an initiative in the side panel and changes its status", async ({ pa
   await page.reload();
   await page.getByRole("button", { name: "Configure" }).click();
   await page.getByLabel("GROUP ROWS BY").selectOption({ label: "Key Result" });
+  await page.getByRole("button", { name: "Save for everyone" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Configure" }).click();
 
@@ -203,7 +208,9 @@ test("opens an initiative in the side panel and changes its status", async ({ pa
   await middle.click();
   const next = page.getByRole("complementary", { name: "Tall work 12" });
   await expect(next.getByRole("heading", { level: 2, name: "Tall work 12" })).toBeInViewport();
-  expect((await next.boundingBox())!.y).toBeGreaterThanOrEqual(56);
+  // Chromium can place the sticky edge one layout unit (1/64 CSS px)
+  // above the pixel boundary after scrolling. A one-pixel overlap still fails.
+  expect((await next.boundingBox())!.y).toBeGreaterThanOrEqual(56 - 1 / 64);
   await expect(middle).toBeInViewport();
   expect(await page.evaluate(() => window.scrollY)).toBe(before);
 });

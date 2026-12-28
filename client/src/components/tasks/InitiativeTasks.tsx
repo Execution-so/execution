@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "wouter";
 import { useAuth } from "@/context/AuthContext";
-import { useMyTeams, useTeams, useWorkspaceMembers } from "@/hooks/use-api";
+import { assigneeOptions, useMyTeams, useTeams, useWorkspaceMembers } from "@/hooks/use-api";
 import { useCycles, useTasks } from "@/hooks/use-tasks";
 import { NewTaskDialog } from "@/components/tasks/NewTaskDialog";
 import { STATUS_STAMP } from "@/components/tasks/TaskCard";
@@ -21,7 +21,7 @@ export function InitiativeTasks({ initiativeId, teamId, title }: { initiativeId:
   const q = useTasks({ initiativeId });
   const team = (useTeams(ws).data?.teams ?? []).find((t) => t.id === teamId);
   const cyclesOn = !!team?.cycleWeeks;
-  const members = (useWorkspaceMembers(ws).data?.members ?? []).map((m) => ({ id: m.userId, label: m.fullName ?? m.email }));
+  const members = assigneeOptions(useWorkspaceMembers(ws).data?.members ?? []);
   const cycles = (useCycles(teamId, cyclesOn).data?.items ?? []).map((c) => ({ id: c.id, label: copy.filters.cycleN(c.number) }));
   const [creating, setCreating] = useState(false);
   const total = q.data?.pages[0].total ?? 0;

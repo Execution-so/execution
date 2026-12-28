@@ -2,6 +2,8 @@ interface LandingWorkspace {
   id: string;
   role?: string;
   onboardingCompleted?: boolean;
+  /** Trial ended unpaid: the interview would only be refused, so it lands in the app. */
+  locked?: boolean;
 }
 
 /**
@@ -12,5 +14,5 @@ interface LandingWorkspace {
  */
 export function signInDestination(workspaces: LandingWorkspace[], savedId: string | null): "/onboarding" | "/dashboard" {
   const landing = workspaces.find((w) => w.id === savedId) ?? workspaces[0];
-  return landing?.role === "owner" && landing.onboardingCompleted === false ? "/onboarding" : "/dashboard";
+  return landing?.role === "owner" && landing.onboardingCompleted === false && !landing.locked ? "/onboarding" : "/dashboard";
 }

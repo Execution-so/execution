@@ -76,6 +76,11 @@ export function RoadmapBarContextMenu({
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent
+        // Radix treats a release over an item as a selection. The opening
+        // right click can land on the first item as the menu animates in.
+        onPointerUpCapture={(event) => {
+          if (event.button === 2) event.preventDefault();
+        }}
         style={{
           background: tokens.bg.elevated,
           border: `1px solid ${tokens.border.default}`,

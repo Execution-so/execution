@@ -35,14 +35,19 @@ export async function performCaptureDecision(
 ): Promise<PerformCaptureDecisionOutput> {
   // POST /decisions asks for requireEditor; the chat routes take any member.
   if (!hasWorkspaceRole(ctx.userRole, "editor")) throw new Error(VIEW_ONLY_REFUSAL);
+  const title = input.title.trim();
+  if (!title || title.length > 500) throw new Error("Use a decision title between 1 and 500 characters.");
+  const status = input.status ?? "accepted";
   const decision = await createStrategicDecision({
     workspaceId: ctx.workspaceId,
     roomId: ctx.roomId ?? null,
     planId: null,
-    title: input.title,
+    title,
     description: input.description ?? null,
     rationale: input.rationale ?? null,
-    status: input.status ?? "accepted",
+    status,
+    // This tool captures a decision just made in chat, never a historical import.
+    decidedAt: status === "proposed" ? null : new Date(),
     impact: input.impact ?? "medium",
     decidedByUserId: ctx.userId,
     context: {
@@ -53,6 +58,6 @@ export async function performCaptureDecision(
 
   return {
     decisionId: decision.id,
-    summary: `Decision logged: "${input.title}".`,
+    summary: `Decision logged: "${title}".`,
   };
 }

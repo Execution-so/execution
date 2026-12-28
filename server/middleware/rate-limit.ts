@@ -122,6 +122,21 @@ export const aiNarrativeLimiter = rateLimit({
   },
 });
 
+// Billing routes that call Stripe (subscribe, portal, the return page's sync).
+// Every workspace shares one Stripe account and its API rate limit, so one
+// member looping the sync must not slow checkout and webhooks for the rest.
+// The return page polls every 10 s, far under this. Keyed per member and
+// workspace, so one member (a viewer looping the sync) cannot use up an owner's
+// subscribe or portal. Mounted after requireWorkspace.
+export const stripeCallLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: json429("Too many billing requests. Try again in a minute."),
+  keyGenerator: (req: any) => `ws:${req.params?.workspaceId ?? ""}:u:${req.user?.id ?? clientKey(req)}`,
+});
+
 // The one read that takes no sign in: a shared report, opened by its link.
 // The token is 256 random bits, so this is not what stops guessing. It keeps
 // one address from holding the database busy.
@@ -142,4 +157,36 @@ export const sharedRoadmapLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: clientKey,
   message: json429("Too many requests. Try again in a few minutes."),
+});
+
+// Per-user cap on POST /api/pulse/onboarding. A full interview is at most 11
+// user turns (FORCE_COMPLETE_AT), so 20 per 15 minutes leaves room for retries
+// without allowing unbounded engine-model loops. Mounted after requireAuth.
+export const onboardingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  keyGenerator: (req: any) => (req.user?.id ? `u:${req.user.id}` : clientKey(req)),
+  message: json429("Too many onboarding requests. Try again in a few minutes."),
+});
+
+// Tighter cap for pre-workspace onboarding turns (neither workspaceId nor
+// conversationId in the body), which run the engine model on the platform key
+// before a workspace token budget exists. Mounted after requireAuth.
+export const preWorkspaceOnboardingLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skip: (req: any) => {
+    const ws = req.body?.workspaceId;
+    const conv = req.body?.conversationId;
+    return Boolean(
+      (typeof ws === "string" && ws.trim().length > 0) ||
+      (typeof conv === "string" && conv.trim().length > 0),
+    );
+  },
+  keyGenerator: (req: any) => (req.user?.id ? `u:${req.user.id}` : clientKey(req)),
+  message: json429("Too many pre-workspace onboarding requests. Create a workspace or try again later."),
 });

@@ -5,12 +5,13 @@
 
 import { db } from "../../db";
 import { workspaces, workspaceMembers, notifications } from "@shared/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, not, or, sql } from "drizzle-orm";
 import { PACE_SYSTEM_USER_ID } from "../../scripts/seed-pace-system-user";
 import { trackAIUsage, getWorkspaceAIUsage } from "../../storage";
 import { getTierConfig, isSelfHosted, BUDGET_THRESHOLDS, type SubscriptionTier } from "./tier-config";
 import { parseStoredModelPolicy } from "../ai/policy";
 import type { ModelRole } from "../ai/provider";
+import { isWorkspaceLocked } from "./trial-manager";
 
 export interface BudgetCheckResult {
   allowed: boolean;
@@ -27,6 +28,8 @@ export interface BudgetCheckResult {
    *  workspace running on its own provider key is METERED but never DENIED -
    *  consumeTokens keeps recording in both modes, only enforcement differs. */
   meterMode: "enforce" | "observe";
+  /** The trial ended unpaid (decision 0016): no AI at all, whatever the meter mode. */
+  locked: boolean;
 }
 
 /**
@@ -43,6 +46,7 @@ export async function checkTokenBudget(workspaceId: string): Promise<BudgetCheck
       overageCapMultiplier: workspaces.overageCapMultiplier,
       trialEndsAt: workspaces.trialEndsAt,
       trialConverted: workspaces.trialConverted,
+      stripeSubscriptionStatus: workspaces.stripeSubscriptionStatus,
       modelPolicy: workspaces.modelPolicy,
       modelApiKeyEncrypted: workspaces.modelApiKeyEncrypted,
     })
@@ -63,6 +67,7 @@ export async function checkTokenBudget(workspaceId: string): Promise<BudgetCheck
       isTrialing: false,
       trialEndsAt: null,
       meterMode: "enforce",
+      locked: false,
     };
   }
 
@@ -70,7 +75,8 @@ export async function checkTokenBudget(workspaceId: string): Promise<BudgetCheck
   const budget = workspace.monthlyTokenBudget || getTierConfig(tier).monthlyTokenBudget;
   const used = workspace.monthlyTokensUsed || 0;
   const overage = workspace.monthlyOverageTokens || 0;
-  const multiplier = workspace.overageCapMultiplier || getTierConfig(tier).overageCapMultiplier;
+  // `??`: a stored 0 (Free's "no overage") is a real cap, not a missing one.
+  const multiplier = workspace.overageCapMultiplier ?? getTierConfig(tier).overageCapMultiplier;
   const overageCap = Math.floor(budget * multiplier);
   const totalLimit = budget + overageCap;
   const totalUsed = used + overage;
@@ -89,9 +95,11 @@ export async function checkTokenBudget(workspaceId: string): Promise<BudgetCheck
     !workspace.trialConverted
   );
 
+  const locked = isWorkspaceLocked(workspace);
+
   return {
-    // observe => record, never deny.
-    allowed: meterMode === "observe" || totalUsed < totalLimit,
+    // observe => record, never deny; a locked workspace is denied in both.
+    allowed: !locked && (meterMode === "observe" || totalUsed < totalLimit),
     budget,
     used,
     overage,
@@ -102,7 +110,72 @@ export async function checkTokenBudget(workspaceId: string): Promise<BudgetCheck
     isTrialing,
     trialEndsAt: workspace.trialEndsAt ? new Date(workspace.trialEndsAt) : null,
     meterMode,
+    locked,
   };
+}
+
+/** `monthly_token_budget`'s column default. Sign up and every tier change write a real budget over it. */
+const UNSET_TOKEN_BUDGET = 5000;
+
+/**
+ * The daily budget job. A workspace past its reset date starts a new month.
+ * One with no reset date gets its first month now. If its budget is still the
+ * column default, nothing ever granted it one (sign up swallows a failed
+ * initializeTrial, leaving the column defaults: tier free since migration
+ * 0017, pro_plus before it, with no trial and no payment), so it gets Free's budget, never its tier's. A budget set any other
+ * way, by hand included, is kept. Every UPDATE checks its own condition on the
+ * row, so a tier change or a second server running this at once is safe.
+ */
+export async function runMonthlyTokenReset(
+  now = new Date(),
+  executor: Pick<typeof db, "update"> = db,
+): Promise<{ reset: number; freeBudget: number; keptBudget: number }> {
+  const nextReset = new Date(now);
+  nextReset.setDate(nextReset.getDate() + 30);
+  const newMonth = { monthlyTokensUsed: 0, monthlyOverageTokens: 0, tokenBudgetResetAt: nextReset, updatedAt: now };
+  const free = getTierConfig("free");
+  const returnId = { id: workspaces.id };
+
+  const reset = await executor
+    .update(workspaces)
+    .set(newMonth)
+    .where(lt(workspaces.tokenBudgetResetAt, now))
+    .returning(returnId);
+  const unsetBudget = or(isNull(workspaces.monthlyTokenBudget), eq(workspaces.monthlyTokenBudget, UNSET_TOKEN_BUDGET));
+  const neverGranted = await executor
+    .update(workspaces)
+    .set({ ...newMonth, monthlyTokenBudget: free.monthlyTokenBudget, overageCapMultiplier: free.overageCapMultiplier })
+    .where(and(isNull(workspaces.tokenBudgetResetAt), unsetBudget))
+    .returning(returnId);
+  // The exact opposite condition, so a row signed up between the two UPDATEs waits for the next run's Free branch.
+  const granted = await executor
+    .update(workspaces)
+    .set(newMonth)
+    .where(and(isNull(workspaces.tokenBudgetResetAt), not(unsetBudget!)))
+    .returning(returnId);
+  return { reset: reset.length, freeBudget: neverGranted.length, keptBudget: granted.length };
+}
+
+/**
+ * Moves one request's tokens past the budget from the monthly counter to
+ * overage. Relative, never an absolute write: a reset that commits after the
+ * increment leaves the row under budget, so nothing moves into the new month,
+ * and two requests at once each move only their own share, read off the row.
+ */
+export async function shiftOverflowToOverage(
+  workspaceId: string,
+  overflow: number,
+  executor: Pick<typeof db, "update"> = db,
+): Promise<void> {
+  const shift = sql`GREATEST(LEAST(${overflow}, ${workspaces.monthlyTokensUsed} - ${workspaces.monthlyTokenBudget}), 0)`;
+  await executor
+    .update(workspaces)
+    .set({
+      monthlyTokensUsed: sql`${workspaces.monthlyTokensUsed} - ${shift}`,
+      monthlyOverageTokens: sql`${workspaces.monthlyOverageTokens} + ${shift}`,
+      updatedAt: new Date(),
+    })
+    .where(eq(workspaces.id, workspaceId));
 }
 
 /**
@@ -150,15 +223,7 @@ export async function consumeTokens(data: {
   const budget = updated?.monthlyTokenBudget || 0;
   const totalUsedNow = updated?.monthlyTokensUsed || 0;
   if (totalUsedNow > budget && budget > 0) {
-    const overageAmount = totalUsedNow - budget;
-    await db
-      .update(workspaces)
-      .set({
-        monthlyTokensUsed: budget,
-        monthlyOverageTokens: sql`${workspaces.monthlyOverageTokens} + ${overageAmount}`,
-        updatedAt: new Date(),
-      })
-      .where(eq(workspaces.id, data.workspaceId));
+    await shiftOverflowToOverage(data.workspaceId, Math.min(weightedTokens, totalUsedNow - budget));
   }
 
   // 5. Check for threshold crossings and fire notifications

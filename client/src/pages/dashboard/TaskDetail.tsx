@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
-import { useInitiatives, useMyTeams, useTeams, useWorkspaceMembers } from "@/hooks/use-api";
+import { assigneeOptions, memberLabel, useInitiatives, useMyTeams, useTeams, useWorkspaceMembers } from "@/hooks/use-api";
 import { useCycles, useDeleteTask, useTask, useUpdateTask, type TaskPatch } from "@/hooks/use-tasks";
 import { Field } from "@/components/tasks/Field";
 import { TaskComments } from "@/components/tasks/TaskComments";
@@ -35,7 +35,9 @@ export default function TaskDetail() {
   const canChange = canEdit && (isAdmin || mine.some((t) => t.id === task?.teamId));
   const cyclesOn = !!team?.cycleWeeks;
   const membersQ = useWorkspaceMembers(ws);
-  const members = (membersQ.data?.members ?? []).map((m) => ({ id: m.userId, label: m.fullName ?? m.email }));
+  const members = (membersQ.data?.members ?? []).map((m) => ({ id: m.userId, label: memberLabel(m) }));
+  // A removed agent stays on the task it has, and is offered for nothing else.
+  const assignees = assigneeOptions(membersQ.data?.members ?? [], [task?.assigneeId]);
   // Every initiative: a task may link one of another team.
   const initiatives = (useInitiatives(ws).data?.initiatives ?? []).map((i) => ({ id: i.id, label: i.title }));
   const cycles = (useCycles(task?.teamId, cyclesOn).data?.items ?? []).map((c) => ({ id: c.id, label: copy.filters.cycleN(c.number) }));
@@ -151,7 +153,7 @@ export default function TaskDetail() {
           task={task}
           canEdit={canChange}
           cyclesOn={cyclesOn}
-          members={members}
+          members={assignees}
           initiatives={initiatives}
           cycles={cycles}
           onPatch={(patch) => void save(patch)}

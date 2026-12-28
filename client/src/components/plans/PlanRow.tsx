@@ -106,7 +106,9 @@ export function PlanRow({
               <button type="button" onClick={onClick} className="block max-w-full text-left font-medium text-(--ink-1)">
                 <span className="truncate inline-block max-w-full align-bottom">{plan.name}</span>
                 {plan.visibility === "private" && (
-                  <Lock size={11} className="inline-block ml-1.5 text-(--ink-3)" aria-label="Private plan" />
+                  <Lock size={11} className="inline-block ml-1.5 text-(--ink-3)" aria-label="Hidden from public roadmap links. Visible to workspace members.">
+                    <title>Hidden from public roadmap links. Visible to workspace members.</title>
+                  </Lock>
                 )}
               </button>
               <div className="text-xs text-(--ink-3) mt-0.5 truncate">

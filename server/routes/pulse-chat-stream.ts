@@ -36,6 +36,8 @@
 import { Router, type Request, type Response } from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { verifyStreamToken } from "../lib/auth/stream-token";
+import { isWorkspaceIdLocked } from "../lib/billing/trial-manager";
+import { refuseLocked } from "../middleware/auth";
 import {
   getPulseMessages,
   getWorkspaceMember,
@@ -121,6 +123,8 @@ router.get("/chat/stream", async (req: Request, res: Response) => {
   if (!member) {
     return res.status(403).json({ success: false, error: "Not a workspace member" });
   }
+  // A token minted just before the trial ended still runs nothing (D7).
+  if (await isWorkspaceIdLocked(workspaceId)) return refuseLocked(res);
 
   // ---- Step 4: Codex X4 — conversation access (handles solo + room) ----
   const access = await assertConversationAccess({
@@ -281,7 +285,7 @@ router.get("/chat/stream", async (req: Request, res: Response) => {
       skillRegistry,
       features,
     },
-    { streamMode: true }, // SSE route — citation footer EXCEPTION block active
+    { streamMode: true, question: questionRow?.content },
   );
 
   // F4 PR B: engine routing moved here from the legacy POST /chat loop.
@@ -391,7 +395,11 @@ router.get("/chat/stream", async (req: Request, res: Response) => {
           promptTokens: result.inputTokens,
           completionTokens: result.outputTokens,
           iterations: result.iterations,
-          toolCalls: result.toolCallsExecuted,
+          // Keep decision text and search topics out of the billing ledger.
+          toolCalls: result.toolCallsExecuted.map(call =>
+            call.name === "search_decisions" || call.name === "capture_decision"
+              ? { name: call.name, durationMs: call.durationMs, ok: !call.error }
+              : call),
           totalDurationMs: result.totalDurationMs,
         });
       } catch (usageErr) {

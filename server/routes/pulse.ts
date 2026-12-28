@@ -3,7 +3,8 @@ import { buildTaskPromptContext } from "../lib/tasks/prompt-context";
 import { z } from "zod";
 import Anthropic from "@anthropic-ai/sdk";
 import { BRAND } from "@shared/brand";
-import { requireAuth, requireWorkspace } from "../middleware/auth";
+import { requireAuth, requireWorkspace, refuseLocked } from "../middleware/auth";
+import { isWorkspaceIdLocked } from "../lib/billing/trial-manager";
 import { requireWorkspacePaceEnabled } from "../middleware/require-pace-enabled";
 import { getModelClient, isAiConfigured, type ModelRole } from "../lib/ai/provider";
 import { liveKrStatus } from "../lib/kr/live-status";
@@ -59,7 +60,7 @@ import { buildSignalGroundingBlock, getSignalRunReads } from "../lib/onboarding/
 import { lockBaselines } from "../lib/onboarding/baseline-lock";
 import { saveUserTurn, storedWebsite, websiteBlock } from "../lib/onboarding/website-context";
 import { mintStreamToken, verifyStreamToken } from "../lib/auth/stream-token";
-import { streamTokenLimiter } from "../middleware/rate-limit";
+import { onboardingLimiter, preWorkspaceOnboardingLimiter, streamTokenLimiter } from "../middleware/rate-limit";
 import { openSseStream } from "../lib/sse/sse-writer";
 import { runStrategyGenerationStreaming } from "../lib/pace/strategy-generation-streaming-runner";
 import { assertConversationAccess } from "../lib/pulse-conversation-access";
@@ -70,6 +71,11 @@ import { signalPromptContext } from "../edition-apps";
 import { getTierConfig, type SubscriptionTier } from "../lib/billing/tier-config";
 
 const router = Router();
+
+// A conversation row outlives a removal from its workspace: only a current member learns the lock (403/404 before 402).
+async function lockedForMember(workspaceId: string, userId: string): Promise<boolean> {
+  return (await isWorkspaceIdLocked(workspaceId)) && !!(await getWorkspaceMember(workspaceId, userId));
+}
 
 /**
  * Build the generation grounding block ("## Connected tool data") from today's
@@ -688,6 +694,8 @@ router.post(
 router.post(
   "/onboarding",
   requireAuth,
+  onboardingLimiter,
+  preWorkspaceOnboardingLimiter,
   async (req: Request, res: Response) => {
     try {
       const validation = onboardingSchema.safeParse(req.body);
@@ -721,14 +729,26 @@ router.post(
         if (!member) {
           return res.status(403).json({ success: false, error: "Not a workspace member" });
         }
+        if (await isWorkspaceIdLocked(workspaceId)) return refuseLocked(res);
       }
+      let convWorkspaceId: string | undefined;
       if (existingConversationId) {
         const conv = await getPulseConversation(existingConversationId);
         // Another person's conversation answers exactly as a missing one.
-        if (!conv || conv.userId !== req.user!.id) {
+        if (!conv || conv.userId !== req.user!.id || (workspaceId && conv.workspaceId && conv.workspaceId !== workspaceId)) {
           return res.status(404).json({ success: false, error: "Conversation not found" });
         }
+        if (conv.workspaceId) convWorkspaceId = conv.workspaceId;
+        // Leaving workspaceId out of the body must not skip the conversation's own workspace checks.
+        if (!workspaceId && conv.workspaceId) {
+          if (!(await getWorkspaceMember(conv.workspaceId, req.user!.id))) {
+            return res.status(404).json({ success: false, error: "Conversation not found" });
+          }
+          if (await isWorkspaceIdLocked(conv.workspaceId)) return refuseLocked(res);
+        }
       }
+
+      const effectiveWorkspaceId = workspaceId ?? convWorkspaceId;
 
       // Get or create onboarding conversation
       let conversationId = existingConversationId;
@@ -739,8 +759,8 @@ router.post(
 
       // Get workspace info if available (for company name context)
       let workspace: any = null;
-      if (workspaceId) {
-        workspace = await getWorkspace(workspaceId);
+      if (effectiveWorkspaceId) {
+        workspace = await getWorkspace(effectiveWorkspaceId);
       }
 
       if (existingConversationId) {
@@ -776,7 +796,7 @@ router.post(
 
       // Check if AI is configured (for this workspace's own policy, F4 E2).
       // The interview runs on the engine model, so that is the model asked about.
-      const aiReady = await isAiConfigured(workspaceId ?? undefined, "engine");
+      const aiReady = await isAiConfigured(effectiveWorkspaceId, "engine");
 
       // Save user message. A company website link in it is read here, once per
       // conversation and only when a model will answer; the excerpt stays on
@@ -938,7 +958,7 @@ ${chipDirective}`;
           // mode by making the model commit each field name explicitly on
           // every turn. Anthropic guarantees the response will be a tool_use
           // block when tool_choice is set this way.
-          const resolved = await getModelClient("engine", { workspaceId: workspaceId ?? undefined });
+          const resolved = await getModelClient("engine", { workspaceId: effectiveWorkspaceId });
           const { client } = resolved;
           modelId = resolved.modelId;
           const apiResponse = await client.messages.create({
@@ -1023,8 +1043,8 @@ ${chipDirective}`;
           // Seed the workspace's default check-in cadence from the onboarding answer.
           // Guarded + best-effort inside the helper: no write on an unanswered/forced completion,
           // and a failure never blocks onboarding.
-          if (isComplete && workspaceId) {
-            await seedCheckinCadence(workspaceId, extractedState?.cadence ?? null);
+          if (isComplete && effectiveWorkspaceId) {
+            await seedCheckinCadence(effectiveWorkspaceId, extractedState?.cadence ?? null);
           }
 
           response = stripDashes(response);
@@ -1087,9 +1107,9 @@ ${chipDirective}`;
       }
 
       // Track AI usage + update workspace budget counters
-      if (aiReady && workspaceId && inputTokens > 0) {
+      if (aiReady && effectiveWorkspaceId && inputTokens > 0) {
         await consumeTokens({
-          workspaceId,
+          workspaceId: effectiveWorkspaceId,
           userId: req.user!.id,
           model: modelUsed,
           modelId,
@@ -1143,6 +1163,7 @@ router.post(
     if (!conversation || conversation.userId !== req.user!.id || conversation.workspaceId !== workspaceId) {
       return res.status(404).json({ success: false, error: "Conversation not found" });
     }
+    if (await lockedForMember(workspaceId, req.user!.id)) return refuseLocked(res);
 
     const { token, expiresIn } = mintStreamToken({
       userId: req.user!.id,
@@ -1227,6 +1248,7 @@ router.post(
     if (!access.ok) {
       return res.status(404).json({ success: false, error: "Conversation not found" });
     }
+    if (await lockedForMember(workspaceId, req.user!.id)) return refuseLocked(res);
 
     // Rooms: only a newer USER message blocks; a newer Pace answer does not
     // (F4 PR B, Codex 1). 409, not 400, so the client can tell a clash from bad
@@ -1302,6 +1324,12 @@ router.get(
       const member = await getWorkspaceMember(workspaceId, userId);
       if (!member) {
         writer.send("error", { code: "not_a_member", message: "Not a workspace member" });
+        writer.close();
+        return;
+      }
+      // A token minted before the trial ended does not outlive the lock (D7).
+      if (await isWorkspaceIdLocked(workspaceId)) {
+        writer.send("error", { code: "trial_ended", message: "This workspace's trial ended." });
         writer.close();
         return;
       }
@@ -1670,6 +1698,14 @@ router.delete(
   requireAuth,
   async (req: Request, res: Response) => {
     try {
+      const conv = await getPulseConversation(req.params.id as string);
+      if (conv?.workspaceId && conv.userId === req.user!.id) {
+        // Someone removed from the workspace deletes nothing there, a shared room conversation least of all.
+        if (!(await getWorkspaceMember(conv.workspaceId, req.user!.id))) {
+          return res.status(404).json({ success: false, error: "Conversation not found" });
+        }
+        if (await isWorkspaceIdLocked(conv.workspaceId)) return refuseLocked(res);
+      }
       const result = await deleteConversation(req.params.id as string, req.user!.id);
       if (!result) {
         return res.status(404).json({ success: false, error: "Conversation not found" });

@@ -1,3 +1,4 @@
+import { isWorkspaceLocked } from "./billing/trial-manager";
 import {
   getAllActiveWorkspaces,
   getWorkspace,
@@ -63,7 +64,8 @@ export async function runCheckinReminders(): Promise<void> {
   for (const ws of workspaces) {
     try {
       const workspace = await getWorkspace(ws.id);
-      if (!workspace) continue;
+      // A locked workspace (trial ended unpaid) asks nobody to check in.
+      if (!workspace || isWorkspaceLocked(workspace)) continue;
 
       const day = workspace.checkinReminderDay || "monday";
       const time = workspace.checkinReminderTime || "09:00";

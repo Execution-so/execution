@@ -214,6 +214,6 @@ describe("Roadmaps list page", () => {
     const cells = (r: HTMLElement) => within(r).getAllByRole("cell").slice(1, 3).map((c) => c.textContent);
     expect(cells(rows[0])).toEqual(["Timeline", "Key Result"]);
     expect(cells(rows[1])).toEqual(["Kanban", "-"]);
-    expect(cells(rows[2])).toEqual(["Now, Next, Later", "-"]);
+    expect(cells(rows[2])).toEqual(["By start date", "-"]);
   });
 });

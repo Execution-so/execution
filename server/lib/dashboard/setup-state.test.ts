@@ -50,7 +50,7 @@ describe("getWorkspaceSetupState", () => {
       email: "owner@setup.test",
       fullName: "Owner",
     });
-    await db.insert(workspaces).values({ id: ws, name: "W", slug: "w-setup" });
+    await db.insert(workspaces).values({ id: ws, name: "W", slug: "w-setup", subscriptionTier: "pro_plus", plan: "pro_plus" });
   });
 
   it("returns all-false for a brand-new workspace", async () => {
@@ -129,6 +129,22 @@ describe("getWorkspaceSetupState", () => {
     await db.delete(users).where(eq(users.id, mateId));
   });
 
+  // protects=spec D7; fails_when=an agent member ticks "invite a teammate" for a solo owner
+  it("invitedTeammates stays false when the only other member is an agent", async () => {
+    const agentId = "u-test-setup-agent";
+    await db.delete(workspaceMembers).where(eq(workspaceMembers.userId, agentId));
+    await db.delete(users).where(eq(users.id, agentId));
+    await db.insert(users).values({ id: agentId, email: "agent@setup.invalid", fullName: "Claude Code", kind: "agent", status: "active" });
+    await db.insert(workspaceMembers).values({ workspaceId: ws, userId: ownerId, role: "owner" });
+    await db.insert(workspaceMembers).values({ workspaceId: ws, userId: agentId, role: "editor" });
+    try {
+      expect((await getWorkspaceSetupState(ws)).invitedTeammates).toBe(false);
+    } finally {
+      await db.delete(workspaceMembers).where(eq(workspaceMembers.userId, agentId));
+      await db.delete(users).where(eq(users.id, agentId));
+    }
+  });
+
   it("invitedTeammates = true when only a pending invite exists", async () => {
     await db.insert(userInvitations).values({
       workspaceId: ws,
@@ -170,7 +186,7 @@ describe("getWorkspaceSetupState", () => {
     const other = "ws-test-setup-other";
     // The installation goes with its workspace (ON DELETE CASCADE).
     await db.delete(workspaces).where(eq(workspaces.id, other));
-    await db.insert(workspaces).values({ id: other, name: "Other", slug: "w-setup-other" });
+    await db.insert(workspaces).values({ id: other, name: "Other", slug: "w-setup-other", subscriptionTier: "pro_plus", plan: "pro_plus" });
     await db.insert(githubInstallations).values({
       workspaceId: other,
       installationId: "setup-state-test-2",

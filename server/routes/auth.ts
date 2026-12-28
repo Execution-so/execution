@@ -24,7 +24,7 @@ import {
   getUserWorkspaces,
   getUser,
 } from "../storage";
-import { initializeTrial } from "../lib/billing/trial-manager";
+import { startTrial } from "../lib/billing/trial-manager";
 import {
   isInvitationRequired,
   isSignupOpen,
@@ -71,7 +71,7 @@ const signupSchema = z.object({
   fullName: z.string().min(2, "Name must be at least 2 characters"),
   jobTitle: z.string().max(255).optional(),
   workspaceName: z.string().min(2, "Workspace name must be at least 2 characters").optional(),
-  invitationCode: z.string().optional(), // checked by isValidInvitationCode; self-host asks for none
+  invitationCode: z.string().optional(), // checked by isValidInvitationCode; skipped on self-host or OPEN_SIGNUP=true
 });
 
 const loginSchema = z.object({
@@ -207,12 +207,8 @@ router.post("/signup", signupLimiter, async (req: Request, res: Response) => {
     const companyTeam = await createDefaultTeam(workspace.id);
     await addUserToTeam({ userId: user.id, teamId: companyTeam.id, role: "lead", isPrimaryTeam: true });
 
-    // Billing trial init (best-effort — same swallow-and-log pattern as OAuth).
-    try {
-      await initializeTrial(workspace.id);
-    } catch (trialErr) {
-      console.warn("[Email signup] Trial initialization failed:", trialErr);
-    }
+    // Billing trial, one retry (a trial that never starts locks the workspace)
+    await startTrial(workspace.id);
 
     // Day-0 dashboard snapshot — best-effort.
     try {
@@ -621,7 +617,8 @@ router.post("/forgot-password", passwordResetLimiter, passwordResetEmailLimiter,
 
     // Send email in background if user exists
     const user = await getUserByEmail(email);
-    if (user) {
+    // An agent member never signs in (decision 0015): no reset link is made for it.
+    if (user && user.kind !== "agent") {
       const resetToken = generateMagicLinkToken();
       await db.insert(magicLinks).values({
         email: user.email,

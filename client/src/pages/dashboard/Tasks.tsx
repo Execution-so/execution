@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { format, subDays } from "date-fns";
 import { useAuth } from "@/context/AuthContext";
-import { useInitiatives, useMyTeams, useTeams, useWorkspaceMembers } from "@/hooks/use-api";
+import { assigneeOptions, memberLabel, useInitiatives, useMyTeams, useTeams, useWorkspaceMembers } from "@/hooks/use-api";
 import { useWorkspaceIntegrations } from "@/hooks/use-integrations";
 import { useCurrentCycle, useCycles, useTaskCount, useTasks, type TaskFilters } from "@/hooks/use-tasks";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -94,7 +94,9 @@ export default function Tasks() {
   const membersQ = useWorkspaceMembers(ws);
   const initiativesQ = useInitiatives(ws); // every team: a task can link to another team's initiative, as on the task page
   const integrationsQ = useWorkspaceIntegrations(ws);
-  const members = (membersQ.data?.members ?? []).map((m) => ({ id: m.userId, label: m.fullName ?? m.email }));
+  // Everyone, removed agents too, for names and the filter; new work goes only to who can take it.
+  const members = (membersQ.data?.members ?? []).map((m) => ({ id: m.userId, label: memberLabel(m) }));
+  const assignees = assigneeOptions(membersQ.data?.members ?? []);
   const initiatives = (initiativesQ.data?.initiatives ?? []).map((i) => ({ id: i.id, label: i.title }));
   const cycles = (cyclesQ.data?.items ?? []).map((c) => ({ id: c.id, label: copy.filters.cycleN(c.number) }));
   const memberName = (id: string | null) => (id ? members.find((m) => m.id === id)?.label : undefined);
@@ -240,7 +242,7 @@ export default function Tasks() {
         <NewTaskDialog
           teamId={teamId}
           cyclesOn={cyclesOn}
-          members={members}
+          members={assignees}
           initiatives={initiatives}
           cycles={cycles}
           onClose={() => setCreating(false)}

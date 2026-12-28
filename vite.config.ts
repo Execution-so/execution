@@ -61,14 +61,14 @@ export default defineConfig({
           'vendor-forms': ['react-hook-form', '@hookform/resolvers', 'zod'],
           'vendor-dates': ['date-fns', 'react-day-picker'],
           'vendor-router': ['wouter'],
+          // Its own chunk so a deploy does not re-download it; it still loads on every page.
+          'vendor-posthog': ['posthog-js'],
         },
       },
     },
     chunkSizeWarningLimit: 600,
   },
   server: {
-    host: "0.0.0.0",
-    allowedHosts: true,
     fs: {
       strict: true,
       deny: ["**/.*"],

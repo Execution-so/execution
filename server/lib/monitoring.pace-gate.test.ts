@@ -81,6 +81,23 @@ describe("Pace workspace kill switch — Gate 1 (monitoring enqueue)", () => {
     expect(createPulseInsight).not.toHaveBeenCalled();
   });
 
+  // protects=a locked workspace (trial ended unpaid) gets no insights or Slack forward (D2);
+  // fails_when=the lock is dropped from the monitoring gate.
+  it("skips the entire proactive pass when the trial ended unpaid", async () => {
+    vi.mocked(getWorkspace).mockResolvedValueOnce({
+      id: "ws1",
+      paceEnabled: true,
+      subscriptionTier: "pro",
+      trialEndsAt: new Date(Date.now() - 86_400_000),
+      trialConverted: false,
+    } as any);
+
+    await runProactiveMonitoring("ws1");
+
+    expect(getWorkspacePlans).not.toHaveBeenCalled();
+    expect(createPulseInsight).not.toHaveBeenCalled();
+  });
+
   it("skips when workspace lookup returns undefined (defensive)", async () => {
     vi.mocked(getWorkspace).mockResolvedValueOnce(undefined as any);
 

@@ -41,7 +41,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { Link as RouterLink, useSearch, useLocation } from "wouter";
 import { TopbarSlot } from "@/components/shell/TopbarSlot";
 import { useUserPrefs } from "@/hooks/use-user-prefs";
@@ -72,6 +72,7 @@ import { AIUsageSettings } from "@/components/settings/AIUsageSettings";
 import { ModelKeySettings } from "@/components/settings/ModelKeySettings";
 import { ApiKeysSettings } from "@/components/settings/ApiKeysSettings";
 import { TeamMembersPanel } from "@/components/settings/TeamMembersPanel";
+import { AgentMembersSection } from "@/components/settings/AgentMembersSection";
 import { NotificationsPanel } from "@/components/settings/NotificationsPanel";
 import { TeamsPanel } from "@/components/settings/TeamsPanel";
 import { SecurityPanel } from "@/components/settings/SecurityPanel";
@@ -146,7 +147,7 @@ const WORKSPACE_ITEMS: Array<{ id: SettingsSection; label: string; icon: typeof 
 ];
 
 export default function Settings() {
-  const { user, currentWorkspace, accessToken, refreshUser } = useAuth();
+  const { user, currentWorkspace, accessToken, refreshUser, workspaces, setCurrentWorkspace } = useAuth();
   const workspaceId = currentWorkspace?.id ?? null;
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
@@ -335,6 +336,20 @@ export default function Settings() {
     return VALID_SECTIONS.includes(s as SettingsSection) ? (s as SettingsSection) : "general";
   }, [searchString]);
   const isPhoneNav = useIsPhoneNav();
+
+  // A link that names its workspace (Stripe's return to Billing, in-app
+  // Stripe D18) opens in that workspace when this user is a member of it, so
+  // switching workspaces in another tab during checkout cannot send it to the wrong one.
+  // Applied once per link: a switch the user makes afterwards on this page is not undone.
+  const linkedWorkspaceId = useMemo(() => new URLSearchParams(searchString).get("workspace"), [searchString]);
+  const appliedLink = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedWorkspaceId || appliedLink.current === linkedWorkspaceId) return;
+    const linked = workspaces?.find((w) => w.id === linkedWorkspaceId);
+    if (!linked) return;
+    appliedLink.current = linkedWorkspaceId;
+    if (linked.id !== currentWorkspace?.id) setCurrentWorkspace(linked);
+  }, [linkedWorkspaceId, currentWorkspace?.id, workspaces, setCurrentWorkspace]);
 
   // Derive members list from API data (moved up for RBAC check)
   const members = membersData?.members ?? [];
@@ -840,7 +855,13 @@ export default function Settings() {
   );
 
   const renderTeamMembers = () =>
-    workspaceId ? <TeamMembersPanel workspaceId={workspaceId} isAdmin={isAdmin} /> : null;
+    workspaceId ? (
+      <>
+        <TeamMembersPanel workspaceId={workspaceId} isAdmin={isAdmin} />
+        {/* Owners and admins only: the agents routes answer anyone else 403. */}
+        {isAdmin && <AgentMembersSection workspaceId={workspaceId} />}
+      </>
+    ) : null;
 
   const renderTeams = () =>
     workspaceId ? (

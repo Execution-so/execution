@@ -13,23 +13,24 @@ const hashOf = (token: string) => createHash("sha256").update(token).digest("hex
 
 export async function getRoadmapShareState(roadmapId: string, workspaceId: string): Promise<RoadmapShareState> {
   const [row] = await db
-    .select({ createdAt: roadmapShares.createdAt })
+    .select({ createdAt: roadmapShares.createdAt, approved:roadmapShares.approved })
     .from(roadmapShares)
     .where(and(eq(roadmapShares.roadmapId, roadmapId), eq(roadmapShares.workspaceId, workspaceId)));
-  return { shared: !!row, createdAt: row?.createdAt.toISOString() ?? null };
+  return { shared: !!row, createdAt: row?.createdAt.toISOString() ?? null, ...(row && !row.approved ? { needsReview: true } : {}) };
 }
 
 /** Turning on again rotates the link: the old token stops working. The token is returned once. */
-export async function turnOnRoadmapShare(roadmapId: string, workspaceId: string, userId: string): Promise<{ token: string }> {
+export type ApprovedScope = NonNullable<typeof roadmapShares.$inferSelect.approved>;
+export async function turnOnRoadmapShare(roadmapId: string, workspaceId: string, userId: string, approved: ApprovedScope = { pairs: [], includeDrafts: false }): Promise<{ token: string }> {
   const token = randomBytes(32).toString("base64url");
   const tokenHash = hashOf(token);
   await db.transaction(async (tx) => {
     await tx
       .insert(roadmapShares)
-      .values({ workspaceId, roadmapId, createdByUserId: userId, tokenHash })
+      .values({ workspaceId, roadmapId, createdByUserId: userId, tokenHash, approved })
       .onConflictDoUpdate({
         target: roadmapShares.roadmapId,
-        set: { tokenHash, createdByUserId: userId, createdAt: new Date() },
+        set: { tokenHash, approved, createdByUserId: userId, createdAt: new Date() },
       });
     await tx.insert(auditLogs).values({ workspaceId, userId, action: "roadmap.shared", entityType: "roadmap", entityId: roadmapId });
   });
@@ -48,9 +49,9 @@ export async function turnOffRoadmapShare(roadmapId: string, workspaceId: string
   });
 }
 
-export async function findShareByToken(token: string): Promise<{ roadmapId: string; workspaceId: string } | null> {
+export async function findShareByToken(token: string) {
   const [row] = await db
-    .select({ roadmapId: roadmapShares.roadmapId, workspaceId: roadmapShares.workspaceId })
+    .select({ roadmapId: roadmapShares.roadmapId, workspaceId: roadmapShares.workspaceId, approved: roadmapShares.approved })
     .from(roadmapShares)
     .where(eq(roadmapShares.tokenHash, hashOf(token)));
   return row ?? null;

@@ -37,7 +37,7 @@ import { workspaceMembers, workspaces } from "@shared/schema";
 import { and, eq } from "drizzle-orm";
 import workspacesRouter from "./workspaces";
 
-const SECRETS = ["ciphertext-of-a-byok-key", "cus_test_123", "https://models.internal.example"];
+const SECRETS = ["ciphertext-of-a-byok-key", "cus_test_123", "https://models.internal.example", "sub_test_456"];
 
 let fx: TwoWorkspaceFixture;
 let app: express.Express;
@@ -50,6 +50,8 @@ beforeAll(async () => {
     .set({
       modelApiKeyEncrypted: SECRETS[0],
       stripeCustomerId: SECRETS[1],
+      stripeSubscriptionId: SECRETS[3],
+      stripeSubscriptionStatus: "active",
       modelPolicy: { provider: "openai_compatible", baseUrl: SECRETS[2] },
     })
     .where(eq(workspaces.id, fx.a.workspaceId));
@@ -70,7 +72,7 @@ afterAll(async () => {
 function expectNoSecrets(body: unknown) {
   const text = JSON.stringify(body);
   for (const s of SECRETS) expect(text).not.toContain(s);
-  for (const key of ["modelApiKeyEncrypted", "modelPolicy", "stripeCustomerId"]) expect(text).not.toContain(key);
+  for (const key of ["modelApiKeyEncrypted", "modelPolicy", "stripeCustomerId", "stripeSubscriptionId"]) expect(text).not.toContain(key);
 }
 
 describe("workspace rows sent to the browser", () => {

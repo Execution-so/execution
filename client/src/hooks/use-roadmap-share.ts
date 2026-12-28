@@ -17,7 +17,7 @@ export function useRoadmapShare(workspaceId: string, roadmapId: string) {
   const done = () =>
     Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: roadmapsKey(workspaceId) })]);
   const on = useMutation({
-    mutationFn: async () => ((await (await apiRequest("POST", url)).json()) as { data: { token: string } }).data,
+    mutationFn: async (review: { stamp: string; includeDrafts: boolean }) => ((await (await apiRequest("POST", url, review)).json()) as { data: { token: string } }).data,
     // Not awaited: the dialog shows the link the moment the POST answers, the refetch catches up behind it.
     onSuccess: () => void done(),
   });

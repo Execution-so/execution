@@ -88,7 +88,7 @@ describe("RoadmapConfigurePanel", () => {
   it("sections render in order, each a .rulehead heading, with a visible label per field", () => {
     setup();
     const panel = screen.getByRole("complementary", { name: "Configure" });
-    expect(within(panel).getByText("Changes save for everyone in this workspace.")).toBeInTheDocument();
+    expect(within(panel).getByText("Preview changes here. Save to update the roadmap for everyone.")).toBeInTheDocument();
     // Section headings sit under the shell's h2, as in the initiative panel (8b item 7).
     expect(panel.querySelectorAll(".rulehead h2")).toHaveLength(0);
     const heads = Array.from(panel.querySelectorAll(".rulehead h3")).map((h) => h.textContent);
@@ -294,7 +294,7 @@ describe("RoadmapConfigurePanel layout", () => {
     const sheet = screen.getByRole("dialog", { name: "Configure" });
     expect(screen.queryByRole("complementary")).toBeNull();
     expect(within(sheet).getByText("GROUP ROWS BY")).toBeInTheDocument();
-    const intro = within(sheet).getByText("Changes save for everyone in this workspace.");
+    const intro = within(sheet).getByText("Preview changes here. Save to update the roadmap for everyone.");
     expect(intro).not.toHaveClass("caption");
     expect(intro).toHaveClass("text-(--ink-2)");
     fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));

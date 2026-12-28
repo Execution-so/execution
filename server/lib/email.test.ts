@@ -124,3 +124,22 @@ describe("no email set up", () => {
     await expect(sendEmail("to@example.com", "hi", Promise.reject(new Error("render")))).resolves.toBeNull();
   });
 });
+
+// protects=decision 0015: an agent member's .invalid address never reaches a mail provider;
+// fails_when=a reminder, digest or reset link is sent to agent-<id>@agents.invalid.
+describe("agent member addresses", () => {
+  it("sends nothing when every recipient is an agent", async () => {
+    const { sendEmail } = await load({ RESEND_API_KEY: "re_test" });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const result = await sendEmail("agent-1@agents.invalid", "Reset", "<p>x</p>", { link: "https://x/reset?t=secret" });
+    expect(result).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    expect(log.mock.calls.flat().join(" ")).not.toContain("secret");
+  });
+
+  it("sends to the people in a mixed list only", async () => {
+    const { sendEmail } = await load({ RESEND_API_KEY: "re_test" });
+    await sendEmail(["a@example.com", "agent-1@agents.INVALID", " agent-2@agents.invalid "], "Digest", "<p>x</p>");
+    expect(send.mock.calls[0]![0].to).toEqual(["a@example.com"]);
+  });
+});

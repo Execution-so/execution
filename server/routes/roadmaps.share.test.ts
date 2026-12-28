@@ -36,6 +36,11 @@ const as = (userId: string) => {
   authState.userId = userId;
 };
 const A = () => `/api/workspaces/${fx.a.workspaceId}/roadmaps`;
+async function publish(id: string) {
+  const path = `${A()}/${id}/share`;
+  const preview = await request(app).get(path + "/preview");
+  return request(app).post(path).send({ stamp: preview.body.data.stamp });
+}
 const mk = async (workspaceId: string, config: object = {}) =>
   (await db.insert(roadmaps).values({ workspaceId, name: "R", config }).returning({ id: roadmaps.id }))[0].id;
 const audits = async (entityId: string, action: string) =>
@@ -68,7 +73,7 @@ describe("roadmap share routes", () => {
   it("an editor turns it on, a viewer reads shared, audit rows exist for on and off", async () => {
     const id = await mk(fx.a.workspaceId);
     as(editorId);
-    const on = await request(app).post(`${A()}/${id}/share`);
+    const on = await publish(id);
     expect(on.status).toBe(200);
     expect(on.body.data.token.length).toBeGreaterThanOrEqual(43);
     as(viewerId);
@@ -89,7 +94,7 @@ describe("roadmap share routes", () => {
     const on = await mk(fx.a.workspaceId);
     const off = await mk(fx.a.workspaceId);
     as(editorId);
-    await request(app).post(`${A()}/${on}/share`);
+    await publish(on);
     const list = (await request(app).get(A())).body.data.roadmaps as { id: string; shared: boolean }[];
     expect(list.find((r) => r.id === on)?.shared).toBe(true);
     expect(list.find((r) => r.id === off)?.shared).toBe(false);
@@ -117,7 +122,7 @@ describe("roadmap share routes", () => {
   it("default shares the built-in roadmap under its real id", async () => {
     as(editorId);
     await request(app).get(A());
-    const { token } = (await request(app).post(`${A()}/default/share`)).body.data;
+    const { token } = (await publish("default")).body.data;
     const [built] = await db.select().from(roadmaps).where(and(eq(roadmaps.workspaceId, fx.a.workspaceId), eq(roadmaps.isBuiltIn, true)));
     expect((await findShareByToken(token))?.roadmapId).toBe(built.id);
   });
@@ -125,9 +130,28 @@ describe("roadmap share routes", () => {
   it("two turn-ons at once both answer 200 and only the later token works", async () => {
     const id = await mk(fx.a.workspaceId);
     as(editorId);
-    const [r1, r2] = await Promise.all([request(app).post(`${A()}/${id}/share`), request(app).post(`${A()}/${id}/share`)]);
+    const [r1, r2] = await Promise.all([publish(id), publish(id)]);
     expect([r1.status, r2.status]).toEqual([200, 200]);
     const works = [await findShareByToken(r1.body.data.token), await findShareByToken(r2.body.data.token)].filter(Boolean);
     expect(works).toHaveLength(1);
   });
+});
+
+it("rejects stale, missing and disabled previews", async () => {
+  as(editorId);
+  const id = await mk(fx.a.workspaceId);
+  const path = A() + "/" + id + "/share";
+  const { stamp } = (await request(app).get(path + "/preview")).body.data;
+  await request(app).post(path).send({}).expect(409);
+  await db.update(roadmaps).set({ name: "Changed" }).where(eq(roadmaps.id, id));
+  await request(app).post(path).send({ stamp }).expect(409);
+  vi.stubEnv("DISABLE_ROADMAP_SHARING", "true");
+  try {
+    await request(app)
+      .get(path + "/preview")
+      .expect(403);
+    await request(app).post(path).send({ stamp }).expect(403);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

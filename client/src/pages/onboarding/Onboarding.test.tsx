@@ -116,6 +116,18 @@ describe("Onboarding orchestrator", () => {
     await waitFor(() => expect(screen.getByText("I cannot answer right now. Send that again in a minute.")).toBeInTheDocument());
   });
 
+  it("shows the trial-ended line when /api/pulse/onboarding answers 402 TRIAL_ENDED", async () => {
+    const line = "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces are deleted 90 days after the trial or plan ends.";
+    server.use(
+      http.post("/api/pulse/onboarding", () =>
+        HttpResponse.json({ success: false, code: "TRIAL_ENDED", error: line }, { status: 402 }),
+      ),
+    );
+    renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
+    answerQ1();
+    await waitFor(() => expect(screen.getByText(line)).toBeInTheDocument());
+  });
+
   // fails_when=a self-hosted server with no AI key tells the user to send it again in a minute, which never works
   it("says the server has no AI key, and where one goes, when a self-hosted server reports ai_not_configured", async () => {
     server.use(

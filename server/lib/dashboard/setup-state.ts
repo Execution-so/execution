@@ -36,6 +36,7 @@ import {
   integrations,
   githubInstallations,
   userInvitations,
+  users,
 } from "../../../shared/schema";
 import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { getWorkspaceTier } from "../billing/tier-guard";
@@ -82,14 +83,16 @@ export async function getWorkspaceSetupState(
       )
       .limit(1),
 
-    // 3a) Non-owner member exists
+    // 3a) Non-owner person exists (an agent member is not a teammate, decision 0015)
     db
       .select({ x: sql<number>`1` })
       .from(workspaceMembers)
+      .innerJoin(users, eq(users.id, workspaceMembers.userId))
       .where(
         and(
           eq(workspaceMembers.workspaceId, workspaceId),
-          ne(workspaceMembers.role, "owner")
+          ne(workspaceMembers.role, "owner"),
+          eq(users.kind, "person")
         )
       )
       .limit(1),

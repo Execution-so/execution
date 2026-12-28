@@ -55,6 +55,8 @@ afterEach(async () => {
       monthlyOverageTokens: 0,
       subscriptionTier: "pro_plus",
       plan: "pro_plus",
+      trialEndsAt: null,
+      trialConverted: false,
     })
     .where(inArray(workspaces.id, ids));
 });
@@ -132,11 +134,21 @@ describe("nightlyCapFor", () => {
     expect(await nightlyCapFor(A)).toBe(getTierConfig("pro_plus").nightlyBackgroundTokenCap);
     await db
       .update(workspaces)
-      .set({ subscriptionTier: "free", plan: "free" })
+      .set({ subscriptionTier: "pro", plan: "pro" })
       .where(eq(workspaces.id, A));
-    expect(await nightlyCapFor(A)).toBe(getTierConfig("free").nightlyBackgroundTokenCap);
+    expect(await nightlyCapFor(A)).toBe(getTierConfig("pro").nightlyBackgroundTokenCap);
     await db.update(workspaces).set({ nightlyBackgroundCap: 5_000 }).where(eq(workspaces.id, A));
     expect(await nightlyCapFor(A)).toBe(5_000);
+  });
+
+  // protects=a locked workspace gets no background AI (decision 0016);
+  // fails_when=nightlyCapFor ignores the lock, so reserveForTask grants tokens.
+  it("is 0 for a locked workspace, override or not", async () => {
+    await db
+      .update(workspaces)
+      .set({ nightlyBackgroundCap: 5_000, trialEndsAt: new Date(Date.now() - 86_400_000), trialConverted: false })
+      .where(eq(workspaces.id, A));
+    expect(await nightlyCapFor(A)).toBe(0);
   });
 });
 

@@ -1,3 +1,4 @@
+import { initiativeDates } from "./initiative-dates";
 import { db } from "../../../db";
 import { initiatives, initiativeKrLinks } from "@shared/schema";
 import { logStrategyEvent } from "../../strategy-graph/event-logger";
@@ -66,6 +67,8 @@ export async function performCreateInitiative(
   ctx: ToolContext,
 ): Promise<PerformCreateInitiativeOutput> {
   if (!hasWorkspaceRole(ctx.userRole, "editor")) throw new Error(VIEW_ONLY_REFUSAL);
+  if (!input.title.trim()) throw new Error("Give the initiative a title.");
+  const { startDate, endDate } = initiativeDates(input);
   if (!(await getKeyResultInWorkspace(input.keyResultId, ctx.workspaceId))) {
     throw new Error(
       `I couldn't find the key result you're referring to. Double-check the ID or tell me which KR by name.`,
@@ -97,9 +100,6 @@ export async function performCreateInitiative(
     throw err;
   }
 
-  const startDate = input.startDate || new Date().toISOString().split("T")[0];
-  const endDate =
-    input.endDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
   const status = input.status || "not_started";
 
   const result = await db.transaction(async (tx) => {

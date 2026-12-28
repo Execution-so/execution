@@ -25,6 +25,11 @@ describe("signInDestination", () => {
     expect(signInDestination([joined, own], null)).toBe("/dashboard");
   });
 
+  // protects=a locked owner is not sent to an interview every write of which is refused (decision 0016).
+  it("sends the owner of a locked workspace to the dashboard even before onboarding", () => {
+    expect(signInDestination([{ ...own, locked: true }], "own")).toBe("/dashboard");
+  });
+
   it("sends a finished owner, and someone in no workspace, to the dashboard", () => {
     expect(signInDestination([{ ...own, onboardingCompleted: true }], "own")).toBe("/dashboard");
     expect(signInDestination([], null)).toBe("/dashboard");

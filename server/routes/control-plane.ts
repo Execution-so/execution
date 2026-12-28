@@ -7,37 +7,14 @@ import { getStrategicPriorities } from "../lib/control-plane/priorities";
 import { checkAlignment } from "../lib/control-plane/alignment-check";
 import { reportProgress } from "../lib/control-plane/progress-reporter";
 import { queryContext } from "../lib/control-plane/context-query";
-import { createAuditLog } from "../storage";
 import { checkTokenBudget } from "../lib/billing/token-tracker";
 import { isAiConfigured } from "../lib/ai/provider";
-import { logStrategyEvent } from "../lib/strategy-graph/event-logger";
+import { logControlPlaneAccess } from "../lib/control-plane/access-log";
 
 const router = Router();
 
 // All routes require API key auth + rate limiting
 router.use(requireApiKey, controlPlaneRateLimiter);
-
-// Helper to audit log + strategy event for every control plane request
-export function logControlPlaneAccess(
-  workspaceId: string,
-  apiKeyId: string,
-  endpoint: string,
-  metadata?: Record<string, unknown>
-) {
-  createAuditLog({
-    workspaceId,
-    action: `control_plane.${endpoint}`,
-    entityType: "control_plane",
-    metadata: { apiKeyId, ...metadata },
-  }).catch(() => {});
-
-  logStrategyEvent({
-    workspaceId,
-    eventType: "control_plane_query",
-    source: "control_plane",
-    payload: { endpoint, apiKeyId, ...metadata },
-  }).catch(() => {});
-}
 
 // ============================================================================
 // GET /priorities — Strategic priorities ranked by urgency
@@ -47,7 +24,7 @@ router.get("/priorities", async (req: Request, res: Response) => {
     const workspaceId = req.workspaceId!;
     const teamId = req.query.teamId as string | undefined;
 
-    logControlPlaneAccess(workspaceId, req.apiKeyId!, "priorities", { teamId });
+    logControlPlaneAccess(req, "priorities", { teamId });
 
     const result = await getStrategicPriorities(workspaceId, { teamId });
     res.json({ success: true, data: result });
@@ -70,7 +47,7 @@ router.get("/alignment-check", async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: "description query parameter is required" });
     }
 
-    logControlPlaneAccess(workspaceId, req.apiKeyId!, "alignment_check", { teamId });
+    logControlPlaneAccess(req, "alignment_check", { teamId });
 
     const budget = await checkTokenBudget(workspaceId);
     if (!budget.allowed) {
@@ -104,11 +81,15 @@ const reportProgressSchema = z.object({
 });
 
 router.post("/report-progress", async (req: Request, res: Response) => {
+  // An agent member's progress is a proposal a person approves (decision 0015), never a direct write.
+  if (req.agentUserId) {
+    return res.status(403).json({ success: false, error: "An agent member reports progress as a proposal, through /mcp" });
+  }
   try {
     const workspaceId = req.workspaceId!;
     const body = reportProgressSchema.parse(req.body);
 
-    logControlPlaneAccess(workspaceId, req.apiKeyId!, "report_progress", {
+    logControlPlaneAccess(req, "report_progress", {
       initiativeId: body.initiativeId,
     });
 
@@ -134,7 +115,7 @@ router.get("/context", async (req: Request, res: Response) => {
     const workspaceId = req.workspaceId!;
     const query = req.query.query as string | undefined;
 
-    logControlPlaneAccess(workspaceId, req.apiKeyId!, "context", { query });
+    logControlPlaneAccess(req, "context", { query });
 
     const result = await queryContext(workspaceId, query);
     res.json({ success: true, data: result });

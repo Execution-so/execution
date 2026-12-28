@@ -787,6 +787,8 @@ describe("Roadmap: scope line (D3)", () => {
     fireEvent.click(within(chip).getByRole("button", { name: "Take removed team out of the filters" }));
 
     expect(screen.queryByTestId("roadmap-removed-chip")).toBeNull();
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", {name: "Save for everyone"}));
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 2000 });
     expect(sent[0].config?.filters).toEqual({ teamIds: ["team-1"] });
     await sleep(700);
@@ -1080,6 +1082,8 @@ describe("Roadmap: states (D4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 
     expect(await screen.findByRole("button", { name: /Creative vetting pipeline/ })).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", {name: "Save for everyone"}));
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 2000 });
     expect(sent[0].config).toEqual({ ...BASE_CONFIG, filters: {} });
   });
@@ -1130,14 +1134,43 @@ describe("Roadmap: Configure (Task 7)", () => {
     expect(configure()).toHaveFocus();
   });
 
-  it("a panel change saves through autosave and shows at once", async () => {
+  it("preserves the preview on a conflict and reloads without another write", async () => {
+    let writes = 0;
+    server.use(
+      http.get(`/api/workspaces/${WS_ID}/plans`, () => HttpResponse.json({ success: true, data: { plans: [] } })),
+      http.patch(`/api/workspaces/${WS_ID}/roadmaps/:id`, () => {
+        writes++;
+        return HttpResponse.json({ error: "Changed" }, { status: 409 });
+      }),
+    );
+    renderRoadmap();
+    await screen.findByRole("button", { name: /Creative vetting pipeline/ });
+    fireEvent.click(configure());
+    const zoom = () => within(screen.getByRole("group", { name: "DEFAULT ZOOM" }));
+    fireEvent.click(zoom().getByRole("button", { name: "Year" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save for everyone" }));
+    const reload = await screen.findByRole("button", { name: "Discard my edits and reload" }, { timeout: 2400 });
+    expect(zoom().getByRole("button", { name: "Year" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(reload);
+    await waitFor(() => expect(zoom().getByRole("button", { name: "Month" })).toHaveAttribute("aria-pressed", "true"));
+    expect(writes).toBe(1);
+  });
+
+  it("a panel change previews immediately and saves only on request", async () => {
     const sent = captureRoadmapPatches();
-    server.use(http.get(`/api/workspaces/${WS_ID}/plans`, () => HttpResponse.json({ success: true, data: { plans: [] } })));
+    server.use(
+      http.get(`/api/workspaces/${WS_ID}/plans`, () => HttpResponse.json({ success: true, data: { plans: [] } })),
+    );
     renderRoadmap();
     await screen.findByRole("button", { name: /Creative vetting pipeline/ });
     fireEvent.click(configure());
     fireEvent.click(within(screen.getByRole("group", { name: "DEFAULT ZOOM" })).getByRole("button", { name: "Year" }));
-    expect(within(screen.getByRole("group", { name: "Range" })).getByRole("button", { name: "Year" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(screen.getByRole("group", { name: "Range" })).getByRole("button", { name: "Year" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Save for everyone" }));
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 2000 });
     expect(sent[0].config).toEqual({ ...BASE_CONFIG, zoom: "year" });
     expect(await screen.findByText("Saved")).toBeInTheDocument();
@@ -1160,6 +1193,8 @@ describe("Roadmap: Configure (Task 7)", () => {
     const chip = await screen.findByTestId("roadmap-removed-chip");
     fireEvent.click(within(chip).getByRole("button", { name: "Take removed team out of the filters" }));
 
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", {name: "Save for everyone"}));
     const status = await screen.findByTestId("roadmap-save-error", {}, { timeout: 2000 });
     expect(status).toHaveTextContent("Not saved");
     expect(configure()).toHaveAttribute("aria-expanded", "false");
@@ -1308,7 +1343,7 @@ describe("Roadmap: board views", () => {
     );
     renderRoadmap();
     expect(await screen.findByRole("heading", { level: 1, name: "1 now, 1 next, 0 later. 1 overdue." })).toBeInTheDocument();
-    expect(screen.getByText("Now, Next, Later", { selector: ".eyebrow" })).toBeInTheDocument();
+    expect(screen.getByText("By start date", { selector: ".eyebrow" })).toBeInTheDocument();
   });
 
   it("a board names hidden finished work and Show them adds it", async () => {
@@ -1323,6 +1358,8 @@ describe("Roadmap: board views", () => {
     expect(screen.getByTestId("board-column-in_progress")).toBeInTheDocument();
     expect(show).toHaveClass("btn", "btn-line", "btn-sm");
     fireEvent.click(show);
+    expect(sent).toEqual([]);
+    fireEvent.click(screen.getByRole("button", {name: "Save for everyone"}));
     await waitFor(() => expect(sent).toHaveLength(1), { timeout: 2000 });
     expect(sent[0].config?.filters.statuses).toEqual(["not_started", "in_progress", "blocked", "completed", "cancelled"]);
   });

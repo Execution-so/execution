@@ -28,4 +28,4 @@ export type KrPaceNarrativeResponse =
   | { status: "empty"; reason: "no_checkins" | "too_new" }
   | { status: "computing" }
   | { status: "disabled"; tier: "free" }
-  | { status: "failed"; reason: "output_invalid" | "banned_phrase" | "budget_exhausted" };
+  | { status: "failed"; reason: "output_invalid" | "banned_phrase" | "budget_exhausted" | "trial_ended" };

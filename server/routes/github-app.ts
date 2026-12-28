@@ -15,6 +15,7 @@ import {
   type GithubAppStatus,
 } from "@shared/github-app";
 import { requireAuth, requireWorkspace } from "../middleware/auth";
+import { isWorkspaceIdLocked } from "../lib/billing/trial-manager";
 import { requireFeature } from "../lib/billing/tier-guard";
 import {
   buildInstallUrl,
@@ -110,6 +111,10 @@ githubCallbackRouter.get("/callback", requireAuth, async (req: Request, res: Res
       return res.redirect("/integrations?github=error&reason=invalid_state");
     }
     const workspaceId = decoded.workspaceId;
+    // A locked workspace connects nothing new (D7).
+    if (await isWorkspaceIdLocked(workspaceId)) {
+      return res.redirect("/integrations?github=error&reason=trial_ended");
+    }
     // Re-validate returnTo from the decoded state against the allowlist.
     // Even though the state is HMAC-signed (tamper-proof), we defense-in-depth
     // here: only honor destinations we explicitly allow.

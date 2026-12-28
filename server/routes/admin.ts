@@ -236,6 +236,11 @@ router.delete(
   requireOwner,
   async (req: Request, res: Response) => {
     try {
+      // A workspace that still pays keeps renewing in Stripe: cancel first (D17).
+      const { isLiveStatus } = await import("../lib/billing/trial-manager");
+      if (isLiveStatus((await getWorkspace(req.workspaceId!))?.stripeSubscriptionStatus)) {
+        return res.status(409).json({ success: false, code: "HAS_SUBSCRIPTION", error: "Cancel the plan in Billing first." });
+      }
       // Soft delete by marking as archived
       // In a real system, you might want a more thorough deletion process
       await updateWorkspace(req.workspaceId!, {

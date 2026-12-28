@@ -106,3 +106,41 @@ describe("Settings — Replay surface coachmarks button", () => {
     expect(posthogCapture).toHaveBeenCalledWith("coachmark_replayed");
   });
 });
+
+// protects=in-app Stripe D18: Stripe's return link names its workspace, so a switch made in another tab during checkout cannot send it to the wrong one;
+// fails_when=the link is ignored, or it switches to a workspace the user is not a member of.
+describe("Settings — a link that names its workspace", () => {
+  const w1 = { id: "w1", onboardingCompleted: true };
+  const w2 = { id: "w2", onboardingCompleted: true };
+
+  it("switches to the named workspace when the user is a member", async () => {
+    const setCurrentWorkspace = vi.fn();
+    useAuthMock.mockReturnValue({ ...baseAuth, workspaces: [w1, w2], setCurrentWorkspace });
+    renderWithProviders(<Settings />, { initialPath: "/settings?section=billing&workspace=w2", withAuth: true });
+    await vi.waitFor(() => expect(setCurrentWorkspace).toHaveBeenCalledWith(w2));
+  });
+
+  // fails_when=the link keeps forcing its workspace, so the switcher seems to do nothing on the return page.
+  it("switches once; a switch the user makes afterwards is not undone", async () => {
+    const setCurrentWorkspace = vi.fn();
+    useAuthMock.mockReturnValue({ ...baseAuth, workspaces: [w1, w2], setCurrentWorkspace });
+    const { rerender } = renderWithProviders(<Settings />, { initialPath: "/settings?section=billing&workspace=w2", withAuth: true });
+    await vi.waitFor(() => expect(setCurrentWorkspace).toHaveBeenCalledTimes(1));
+    // The app is on w2 now, then the user picks w1 in the switcher.
+    useAuthMock.mockReturnValue({ ...baseAuth, currentWorkspace: w2, workspaces: [w1, w2], setCurrentWorkspace });
+    rerender(<Settings />);
+    useAuthMock.mockReturnValue({ ...baseAuth, currentWorkspace: w1, workspaces: [w1, w2], setCurrentWorkspace });
+    rerender(<Settings />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(setCurrentWorkspace).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays put for a workspace the user is not in, or the one already open", async () => {
+    const setCurrentWorkspace = vi.fn();
+    useAuthMock.mockReturnValue({ ...baseAuth, workspaces: [w1, w2], setCurrentWorkspace });
+    renderWithProviders(<Settings />, { initialPath: "/settings?section=billing&workspace=w9", withAuth: true });
+    renderWithProviders(<Settings />, { initialPath: "/settings?section=billing&workspace=w1", withAuth: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(setCurrentWorkspace).not.toHaveBeenCalled();
+  });
+});

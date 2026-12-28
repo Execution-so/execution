@@ -86,7 +86,7 @@ describe("auth utility pages render inside the editorial shell", () => {
     expectSingleH1(
       <AcceptInvitation />,
       "/invitations/t",
-      /loading invitation|join |something went wrong/i,
+      /loading invitation|join |couldn’t open this invitation/i,
     );
   });
 
@@ -179,7 +179,7 @@ describe("auth utility pages render inside the editorial shell", () => {
     );
     renderWithProviders(<AcceptInvitation />, { initialPath: "/invitations/bad" });
     expect(await screen.findByRole("alert")).toHaveTextContent(/invitation has expired/i);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/something went wrong/i);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/couldn’t open this invitation/i);
   });
 
   // fails_when=a person named a goal's owner joins without being told which goal becomes theirs
@@ -226,7 +226,7 @@ describe("auth utility pages render inside the editorial shell", () => {
     expect(screen.queryByTestId("invited-goals")).toBeNull();
   });
 
-  it("accept invitation redirects to the dashboard after joining", async () => {
+  it("accept invitation redirects to the dashboard after joining", async ({ onTestFinished }) => {
     server.use(
       http.get("/api/workspaces/invitations/:token", () =>
         HttpResponse.json({ success: true, data: { email: "jo@acme.co", role: "editor", workspaceName: "Acme" } }),
@@ -235,6 +235,11 @@ describe("auth utility pages render inside the editorial shell", () => {
         HttpResponse.json({ success: true, data: { accessToken: "tok", refreshToken: "ref", invitedWorkspaceId: "w1" } }),
       ),
     );
+    const location = Object.getOwnPropertyDescriptor(window, "location")!;
+    onTestFinished(() => {
+      Object.defineProperty(window, "location", location);
+      localStorage.clear();
+    });
     Object.defineProperty(window, "location", {
       value: { ...window.location, href: "http://localhost/invitations/t" },
       writable: true,
@@ -253,4 +258,17 @@ describe("auth utility pages render inside the editorial shell", () => {
     expect(localStorage.getItem("currentWorkspaceId")).toBe("w1");
     await waitFor(() => expect(window.location.href).toBe("/dashboard"), { timeout: 2500 });
   }, 8000);
+});
+
+it.each([429, 503, 0])("keeps the email and offers a retry when reset fails (%s)", async status => {
+  const handler = vi.fn(() => status ? HttpResponse.json({ success: false }, { status }) : HttpResponse.error());
+  server.use(http.post("/api/auth/forgot-password", handler));
+  renderWithProviders(<ForgotPassword />, { initialPath: "/forgot-password" });
+  fireEvent.change(screen.getByLabelText(/^email$/i), { target: { value: "a@b.co" } });
+  fireEvent.click(screen.getByRole("button", { name: /send/i }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(status === 429 ? /wait/i : /try again/i);
+  expect(handler).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText(/^email$/i)).toHaveValue("a@b.co");
+  expect(screen.getByRole("button", { name: /send/i })).toBeEnabled();
+  expect(screen.queryByText(/check your email/i)).toBeNull();
 });

@@ -8,7 +8,6 @@ import {
   KrContributesTo,
   PlanCard,
   UpgradeMenuItem,
-  UpgradePrompt,
   WhereWereWe,
   editionNav,
   openUpgrade,
@@ -16,6 +15,7 @@ import {
   useParentKrLink,
   usePlansView,
 } from "./edition.public";
+import { UpgradePrompt } from "./edition-shell.public";
 
 // protects=the free edition sells nothing in the app: one quiet line under the Settings nav says what Cloud adds, and that is all;
 // fails_when=the self-host line goes missing or points somewhere else, or the free edition grows an upgrade prompt, a menu entry or a paid nav item.

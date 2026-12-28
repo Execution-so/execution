@@ -148,6 +148,72 @@ const emptyCtx: ToolContext = {
   auditActor: { userId: "u_test" },
 };
 
+describe("Pace turn recovery", () => {
+  function turn(tool: AnyPaceTool, responses: Anthropic.Message[], signal?: AbortSignal) {
+    const client = makeMockAnthropic(responses);
+    return { client, result: runToolLoop({
+      client, model: "test", system: "", initialMessages: [{ role: "user", content: "Go ahead" }],
+      tools: [], toolRegistry: [tool], ctx: emptyCtx, abortSignal: signal,
+    }) };
+  }
+  const action = (handler: AnyPaceTool["handler"]): AnyPaceTool => ({
+    name: "create_task", description: "", parallelSafe: false, inputSchema: { type: "object" }, handler,
+  });
+  const use = (id: string, input: object): Anthropic.ToolUseBlock => ({ type: "tool_use", id, name: "create_task", input });
+  const done = makeMessage([{ type: "text", text: "Done." }], "end_turn");
+
+  it("executes a repeated write only once, even with reordered keys, and keeps distinct writes", async () => {
+    const write = vi.fn(async () => ({ key: "ENG-1" }));
+    const { client, result } = turn(action(write), [
+      makeMessage([use("1", { title: "A", detail: { x: 1, y: 2 } }), use("2", { detail: { y: 2, x: 1 }, title: "A" })], "tool_use"),
+      makeMessage([use("3", { title: "A", detail: { x: 1, y: 2 } }), use("4", { title: "B" })], "tool_use"), done,
+    ]);
+    expect((await result).toolCallsExecuted).toHaveLength(2);
+    expect(write).toHaveBeenCalledTimes(2);
+    const messages = vi.mocked(client.messages.create).mock.calls.at(-1)![0].messages;
+    const outputs = messages.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(b => b.type === "tool_result");
+    expect(outputs.map(o => o.tool_use_id)).toEqual(["1", "2", "3", "4"]);
+    expect(outputs[1].content).toContain("ENG-1");
+  });
+
+  it("does not retry a write whose commit is uncertain in the same turn", async () => {
+    const write = vi.fn(async () => { throw new Error("connection lost after insert"); });
+    const { result } = turn(action(write), [makeMessage([use("1", {}), use("2", {})], "tool_use"), done]);
+    expect((await result).toolCallsExecuted[0].error).toBeDefined();
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reuses read results", async () => {
+    const read = vi.fn(async () => ({}));
+    await turn({ ...action(read), parallelSafe: true }, [makeMessage([use("1", {}), use("2", {})], "tool_use"), done]).result;
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("finishes a started write but stops before the next after cancellation", async () => {
+    const controller = new AbortController();
+    const write = vi.fn(async () => { controller.abort(); return { key: "ENG-1" }; });
+    const { result } = turn(action(write), [makeMessage([use("1", { title: "A" }), use("2", { title: "B" })], "tool_use")], controller.signal);
+    expect(await result).toMatchObject({ stopReason: "aborted", timedOut: false });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start a model call if already cancelled", async () => {
+    const { result, client } = turn(action(vi.fn()), [done], AbortSignal.abort());
+    expect((await result).stopReason).toBe("aborted");
+    expect(client.messages.create).not.toHaveBeenCalled();
+  });
+
+  it("keeps a provider failure private and distinguishes a pending approval from a completed action", async () => {
+    const { result, client } = turn(action(async () => ({ status: "proposed", agentActionId: "a", summary: "Review" })),
+      [makeMessage([use("1", {})], "tool_use")]);
+    vi.mocked(client.messages.create).mockRejectedValueOnce(new Error("PRIVATE_PROVIDER_DETAIL"));
+    const reply = await result;
+    expect(reply.stopReason).toBe("api_error");
+    expect(reply.finalText).toMatch(/approval/i);
+    expect(reply.finalText).not.toMatch(/PRIVATE_PROVIDER_DETAIL|completed/i);
+  });
+});
+
 describe("runToolLoop", () => {
   it("returns final text immediately when model stops without tool calls", async () => {
     const mockClient = makeMockAnthropic([

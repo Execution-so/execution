@@ -8,7 +8,7 @@ export type AutosaveStatus = "idle" | "saving" | "saved" | "error";
 
 const DEBOUNCE_MS = 600;
 
-type Change = { seq: number; ws: string; id: string; config: RoadmapConfig };
+type Change = { seq: number; ws: string; id: string; config: RoadmapConfig; revision: number };
 
 /**
  * The one save path for a roadmap's config (eng review R8, R9). Every control
@@ -18,7 +18,8 @@ type Change = { seq: number; ws: string; id: string; config: RoadmapConfig };
  * sequence number, and only the answer for the newest one writes the cache, so
  * a slow older answer never puts old settings back on screen.
  */
-export function useRoadmapAutosave(roadmapId: string, saved: RoadmapConfig) {
+export function useRoadmapAutosave(roadmapId: string, saved: RoadmapConfig, revision = 0) {
+  const [conflict, setConflict] = useState(false);
   const { currentWorkspace } = useAuth();
   const qc = useQueryClient();
   const [local, setLocal] = useState<{ id: string; config: RoadmapConfig } | null>(null);
@@ -43,16 +44,21 @@ export function useRoadmapAutosave(roadmapId: string, saved: RoadmapConfig) {
     if (s.inFlight || !change) return;
     s.pending = null;
     s.inFlight = true;
-    patchRoadmapConfig(change.ws, change.id, change.config)
+    patchRoadmapConfig(change.ws, change.id, change.config, change.revision)
       .then(
         (view) => {
+          if (s.pending?.id === change.id && s.pending.ws === change.ws) s.pending.revision = view.revision ?? 0;
           if (change.seq !== s.seq) return;
+          setConflict(false);
           void putRoadmapView(qc, change.ws, view);
           setLocal(null);
           setStatus("saved");
         },
-        () => {
-          if (change.seq === s.seq) setStatus("error");
+        (error: Error) => {
+          if (change.seq === s.seq) {
+            setConflict(error.message.startsWith("409"));
+            setStatus("error");
+          }
         },
       )
       .finally(() => {
@@ -61,14 +67,22 @@ export function useRoadmapAutosave(roadmapId: string, saved: RoadmapConfig) {
       });
   }
 
-  function setConfig(next: RoadmapConfig) {
-    const change = { seq: ++s.seq, ws: s.ws, id: s.id, config: next };
+  function setConfig(next: RoadmapConfig, baseRevision = revision) {
+    const change = { seq: ++s.seq, ws: s.ws, id: s.id, config: next, revision: local && s.latest?.id === s.id ? s.latest.revision : baseRevision };
     s.latest = change;
     s.pending = change;
     setLocal({ id: change.id, config: next });
     setStatus("saving");
     if (s.timer) clearTimeout(s.timer);
     s.timer = setTimeout(send, DEBOUNCE_MS);
+  }
+
+  function discardConflict() {
+    if (!conflict) return;
+    s.latest = null;
+    setLocal(null);
+    setConflict(false);
+    setStatus("idle");
   }
 
   function retry() {
@@ -88,5 +102,5 @@ export function useRoadmapAutosave(roadmapId: string, saved: RoadmapConfig) {
   );
 
   const config = local && local.id === roadmapId ? local.config : saved;
-  return { config, setConfig, status, retry };
+  return { config, setConfig, status, retry, conflict, discardConflict };
 }

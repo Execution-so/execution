@@ -259,6 +259,37 @@ describe("PaceChat (full page) — workflow integration", () => {
     );
   });
 
+  it("keeps a failed first message in the composer and sends it once on retry", async () => {
+    useConversationsState.data = [];
+    createConversationMutateAsync.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ id: "new" });
+    renderWithProviders(<PaceChat />);
+    const input = screen.getByTestId("pace-composer");
+    fireEvent.change(input, { target: { value: "What changed?" } });
+    await act(async () => { fireEvent.click(screen.getByLabelText("Send")); });
+    expect(input).toHaveValue("What changed?");
+    expect(__getStartWorkflowMock()).not.toHaveBeenCalled();
+    expect(appendOptimisticUserMessageMock).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByLabelText("Send")); });
+    expect(input).toHaveValue("");
+    expect(__getStartWorkflowMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a newer draft while the first conversation opens and respects composing text", async () => {
+    useConversationsState.data = [];
+    let open!: (conv: { id: string }) => void;
+    createConversationMutateAsync.mockReturnValueOnce(new Promise(resolve => { open = resolve; }));
+    renderWithProviders(<PaceChat />);
+    const input = screen.getByTestId("pace-composer");
+    fireEvent.change(input, { target: { value: "First message" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(createConversationMutateAsync).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Send"));
+    fireEvent.change(input, { target: { value: "Second draft" } });
+    await act(async () => open({ id: "new" }));
+    expect(input).toHaveValue("Second draft");
+    expect(__getStartWorkflowMock()).toHaveBeenCalledWith(expect.objectContaining({ message: "First message" }));
+  });
+
   // A send right after New conversation landed in a second conversation (or the old one),
   // and the page then showed the empty new one (prod, 2026-11-28).
   it("sends nothing while a new conversation is still being created, and keeps the typed text", async () => {

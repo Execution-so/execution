@@ -39,9 +39,13 @@ afterEach(() => {
 });
 
 describe("invitation code on Cloud", () => {
+  beforeEach(() => {
+    delete process.env.SELF_HOSTED;
+    delete process.env.OPEN_SIGNUP;
+  });
+
   // protects=no code ships in the source; fails_when=a built-in default comes back
   it("accepts nothing when SIGNUP_INVITATION_CODE is unset", () => {
-    delete process.env.SELF_HOSTED;
     delete process.env.SIGNUP_INVITATION_CODE;
     expect(isInvitationRequired()).toBe(true);
     expect(isValidInvitationCode("")).toBe(false);
@@ -49,14 +53,12 @@ describe("invitation code on Cloud", () => {
   });
 
   it("accepts nothing when the env var is blank", () => {
-    delete process.env.SELF_HOSTED;
     process.env.SIGNUP_INVITATION_CODE = "   ";
     expect(isValidInvitationCode("")).toBe(false);
     expect(isValidInvitationCode("   ")).toBe(false);
   });
 
   it("accepts the env code, trimmed on both sides, case-sensitive", () => {
-    delete process.env.SELF_HOSTED;
     process.env.SIGNUP_INVITATION_CODE = "  TEST-CODE  ";
     expect(isValidInvitationCode("TEST-CODE")).toBe(true);
     expect(isValidInvitationCode("  TEST-CODE ")).toBe(true);
@@ -64,6 +66,36 @@ describe("invitation code on Cloud", () => {
     expect(isValidInvitationCode("")).toBe(false);
     expect(isValidInvitationCode(undefined)).toBe(false);
     expect(isValidInvitationCode(12345)).toBe(false);
+  });
+
+  // fails_when=OPEN_SIGNUP=true on Cloud still blocks signup behind an invitation code
+  it("opens signup without an invitation code when OPEN_SIGNUP=true", () => {
+    process.env.OPEN_SIGNUP = "true";
+    delete process.env.SIGNUP_INVITATION_CODE;
+    expect(isInvitationRequired()).toBe(false);
+    expect(isValidInvitationCode(undefined)).toBe(true);
+    expect(isValidInvitationCode("")).toBe(true);
+    expect(isValidInvitationCode("stale-code")).toBe(true);
+  });
+
+  // fails_when=leaving SIGNUP_INVITATION_CODE set overrides OPEN_SIGNUP=true
+  it("ignores SIGNUP_INVITATION_CODE when OPEN_SIGNUP=true", () => {
+    process.env.OPEN_SIGNUP = "true";
+    process.env.SIGNUP_INVITATION_CODE = "BETA-ONLY";
+    expect(isInvitationRequired()).toBe(false);
+    expect(isValidInvitationCode(undefined)).toBe(true);
+    expect(isValidInvitationCode("wrong-code")).toBe(true);
+  });
+
+  // fails_when=a typo in OPEN_SIGNUP accidentally opens Cloud signup
+  it("requires exact lowercase OPEN_SIGNUP=true on Cloud", () => {
+    process.env.SIGNUP_INVITATION_CODE = "BETA-ONLY";
+    for (const other of ["TRUE", "1", "yes", " true ", "false", ""]) {
+      process.env.OPEN_SIGNUP = other;
+      expect(isInvitationRequired()).toBe(true);
+      expect(isValidInvitationCode("")).toBe(false);
+      expect(isValidInvitationCode("BETA-ONLY")).toBe(true);
+    }
   });
 });
 

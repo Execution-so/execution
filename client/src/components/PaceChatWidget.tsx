@@ -1,6 +1,7 @@
 import {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
   forwardRef,
@@ -28,6 +29,7 @@ import { PaceChatMessages } from "@/components/pace/PaceChatMessages";
 import { PaceWorkflowChecklist } from "@/components/pace/PaceWorkflowChecklist";
 import { PaceStreamError } from "@/components/pace/PaceStreamError";
 import { tokens } from "@/lib/design-tokens";
+import { useWorkspaceLocked } from "@/edition";
 
 export interface PaceChatRef {
   open: (initialMessage?: string) => void;
@@ -42,6 +44,7 @@ export interface PaceChatWidgetProps {
 export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
   ({ hideTrigger = false }, ref) => {
     const { currentWorkspace } = useAuth();
+    const locked = useWorkspaceLocked();
     const [location, setLocation] = useLocation();
     const search = useSearch();
     const [isOpen, setIsOpen] = useState(false);
@@ -160,13 +163,18 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
       resetConversation(null);
     }, [currentWorkspace?.id, resetChat, resetConversation]);
 
+    // A queued briefing belongs to the workspace that requested it.
+    const pendingSend = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useLayoutEffect(() => () => clearTimeout(pendingSend.current), [currentWorkspace?.id]);
+
     useImperativeHandle(ref, () => ({
       open: (initialMessage) => {
         setIsOpen(true);
         setHasNewInsight(false);
         if (initialMessage) {
           setHistoryLoaded(true);
-          setTimeout(() => {
+          clearTimeout(pendingSend.current);
+          pendingSend.current = setTimeout(() => {
             sendTextRef.current(initialMessage);
           }, 500);
         }
@@ -219,7 +227,7 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
     // current value (pitfall #20).
     const sendText = (content: string) => {
       const trimmed = content.trim();
-      if (!trimmed || !currentWorkspace || isWorkflowStreaming) return;
+      if (!trimmed || !currentWorkspace || isWorkflowStreaming || locked) return;
       // PR #37: push the user's bubble before the stream starts so it paints now.
       appendOptimisticUserMessage(trimmed);
       workflowStream.startWorkflow({
@@ -462,7 +470,7 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
                     <button
                       key={index}
                       onClick={() => handleSuggestionClick(suggestion.query)}
-                      disabled={isWorkflowStreaming}
+                      disabled={isWorkflowStreaming || locked}
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
@@ -474,8 +482,8 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
                         color: tokens.monoTag.violet.fg,
                         font: "500 12px/1 var(--sans)",
                         whiteSpace: "nowrap",
-                        cursor: isWorkflowStreaming ? "not-allowed" : "pointer",
-                        opacity: isWorkflowStreaming ? 0.5 : 1,
+                        cursor: isWorkflowStreaming || locked ? "not-allowed" : "pointer",
+                        opacity: isWorkflowStreaming || locked ? 0.5 : 1,
                       }}
                     >
                       {getIcon(suggestion.icon)} {suggestion.label}
@@ -491,6 +499,11 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
                     borderTop: `1px solid ${tokens.border.subtle}`,
                   }}
                 >
+                  {locked && (
+                    <p className="text-(length:--step-0) text-(--ink-2)" data-testid="pace-widget-locked" style={{ marginBottom: 8 }}>
+                      Pace is off while this workspace's trial has ended. Your conversations stay readable.
+                    </p>
+                  )}
                   <form onSubmit={handleSendMessage} className="relative">
                     <input
                       ref={inputRef}
@@ -498,11 +511,13 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
                       value={inputValue}
                       onChange={(e) => setInputValue(e.target.value)}
                       placeholder={
-                        isWorkflowStreaming
-                          ? "Pace is working…"
-                          : "Ask Pace anything…"
+                        locked
+                          ? "Pace is off until a plan is picked"
+                          : isWorkflowStreaming
+                            ? "Pace is working…"
+                            : "Ask Pace anything…"
                       }
-                      disabled={isWorkflowStreaming}
+                      disabled={isWorkflowStreaming || locked}
                       aria-busy={isWorkflowStreaming}
                       style={{
                         width: "100%",
@@ -526,7 +541,7 @@ export const PaceChatWidget = forwardRef<PaceChatRef, PaceChatWidgetProps>(
                     />
                     <button
                       type="submit"
-                      disabled={!inputValue.trim() || isWorkflowStreaming}
+                      disabled={!inputValue.trim() || isWorkflowStreaming || locked}
                       aria-label="Send"
                       style={{
                         position: "absolute",

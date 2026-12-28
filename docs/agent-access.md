@@ -8,6 +8,19 @@ A coding agent, a script or a CI job can ask Execution.so what matters most righ
 
 All three use an API key.
 
+## Assign tasks to a coding agent
+
+In **Settings → Members**, an owner or admin can add one agent to the self-hosted workspace. Give the agent a name and team. The person adding it is its sponsor. Copy the connection command once and use it in the agent client. Keep the key private. Regenerate it from Members if you lose it. Use HTTPS for remote connections.
+
+For an HTTP MCP client use the server URL followed by `/mcp` and the header `Authorization: Bearer <agent-key>`. This is a separate identity from a workspace API key. A client on a different computer cannot reach your server at its own localhost address.
+
+1. Assign the agent a test task in the tracker.
+2. Ask it to run `list_my_tasks` and read the task with `get_task`.
+3. Ask it to add a comment with `comment_on_task` or change the status with `update_task`. Verify the change in the tracker.
+4. Remove the agent in Members when you no longer need it. The task stays in the workspace.
+
+The agent can read workspace tasks and update only those assigned to it. Check-in proposals require a hosted paid plan. Use the workspace key below for the separate API, local MCP server and CLI.
+
 ## API keys
 
 A workspace owner or admin creates keys in **Settings**, **API keys**, **Generate API Key**.

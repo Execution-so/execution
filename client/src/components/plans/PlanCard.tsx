@@ -30,7 +30,9 @@ export function PlanCard({ plan, owner, caption, onClick }: PlanCardProps) {
           </span>
           <span className="font-medium text-(--ink-1) truncate">{plan.name}</span>
           {plan.visibility === "private" && (
-            <Lock size={11} className="text-(--ink-3) shrink-0" aria-label="Private plan" />
+            <Lock size={11} className="text-(--ink-3) shrink-0" aria-label="Hidden from public roadmap links. Visible to workspace members.">
+              <title>Hidden from public roadmap links. Visible to workspace members.</title>
+            </Lock>
           )}
         </button>
         <StatusStamp status={plan.status} />

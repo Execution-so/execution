@@ -4,9 +4,7 @@ import type {
   InputHTMLAttributes,
   ButtonHTMLAttributes,
 } from "react";
-import { BrandMark } from "@/components/public/BrandMark";
-import { BRAND } from "@shared/brand";
-import { publicSite } from "@/edition";
+import { publicSite } from "@/edition-shell";
 
 const cx = (...parts: Array<string | undefined | false>) => parts.filter(Boolean).join(" ");
 
@@ -114,102 +112,64 @@ export type AuthMode = "signin" | "signup";
 export const FooterBar = ({ className }: { className?: string }) => (
   <div className={cx("mt-10 pt-5 border-t border-(--rule)", className)}>
     <p className="caption max-w-none">
-      {`Read-only to start. ${BRAND.name} never writes to your tools without a prompt.`}
+      {publicSite
+        ? "You review and approve issues and messages before Pace sends them."
+        : "Connections to GitHub, Jira and Linear are read-only."}
     </p>
   </div>
 );
 
-/**
- * The left column of the auth split layout: the mark, the day stamp, the
- * headline and the three-line signal card from the design. Hidden under
- * 900px, where AuthFrame shows the mark above the form instead.
- */
+/** A sample review, separate from the visitor’s account and workspace. */
 export const LoginSide = ({ mode }: { mode: AuthMode }) => {
-  // The free edition (a self-hosted server) has no marketing site, no Slack
-  // bot and no Drift Radar, so it promises neither.
   const cloud = publicSite !== null;
-  const now = new Date();
-  const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(now);
-  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(now);
-
   return (
-    <>
-      <BrandMark withWordmark />
-      <div>
-        <div className="eyebrow">{`${weekday}, ${time}`}</div>
-        {mode === "signin" ? (
-          <p className="display text-(length:--step-5) mt-6 max-w-[17ch]">
-            Drift has a date. You should hear it <em>early</em>.
-          </p>
-        ) : (
-          <p className="display text-(length:--step-5) mt-6 max-w-[17ch]">
-            {cloud
-              ? "Connect read-only. Read your first drift report."
-              : "Connect read-only. See the work behind each Key Result."}
-          </p>
-        )}
-        <p className="caption mt-6">
-          Pace watches the work your team already does, and tells you the week a bet starts
-          slipping - not the quarter after.
-        </p>
-
-        <div className="card mt-10">
-          {[
-            {
-              tone: "bg-(--ink-1)",
-              head: "GITHUB · DETECTED",
-              body: (
-                <>
-                  14 commits merged to <span className="mono">billing-smb</span> this sprint.
-                </>
-              ),
-            },
-            {
-              tone: "bg-(--ed-accent)",
-              head: "PACE · LINKED",
-              body: <>Q3 bet is Enterprise readiness. No linked KR.</>,
-            },
-            cloud
-              ? {
-                  tone: "bg-(--ink-2)",
-                  head: "SLACK · #LEADERSHIP",
-                  body: <>Raised for a decision, with the 14 commits attached.</>,
-                }
-              : {
-                  tone: "bg-(--ink-2)",
-                  head: "PACE · MOMENTUM",
-                  body: <>On Momentum Monday morning, with the 14 commits attached.</>,
-                },
-          ].map((line) => (
-            <div key={line.head} className="row items-start first:border-t-0">
-              <span className={cx("glyph mt-1", line.tone)} aria-hidden="true" />
-              <div>
-                <div className="eyebrow">{line.head}</div>
-                <div className="caption mt-1 text-(--ink-2)">{line.body}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      <p className="caption flex items-center gap-2">
-        <span className="dot bg-(--steady)" aria-hidden="true" />
-        Read-only by default
+    <div>
+      <div className="eyebrow">Example · Signup goal</div>
+      <p className="display text-(length:--step-5) mt-6 max-w-[17ch]">
+        {mode === "signin" ? "Did the signup fix work?" : "Follow a goal from task to result."}
       </p>
-    </>
+      <p className="caption mt-6">
+        Your team wants to raise signup completion from 60% to 70%. What do you know so far?
+      </p>
+      <div className="card mt-10">
+        {[
+          {
+            tone: "bg-(--ink-1)",
+            head: "GITHUB · TUESDAY",
+            body: "The team merged a fix for the signup form.",
+          },
+          {
+            tone: "bg-(--ed-accent)",
+            head: cloud ? "PACE · WEDNESDAY" : "LAST CHECK-IN",
+            body: "The latest signup rate is from Monday, before the fix.",
+          },
+          {
+            tone: "bg-(--ink-2)",
+            head: cloud ? "SLACK · #PRODUCT" : "NEXT STEP",
+            body: "Can we check the signup rate again on Friday?",
+          },
+        ].map((line) => (
+          <div key={line.head} className="row items-start first:border-t-0">
+            <span className={cx("glyph mt-1", line.tone)} aria-hidden="true" />
+            <div>
+              <div className="eyebrow">{line.head}</div>
+              <div className="caption mt-1 text-(--ink-2)">{line.body}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 };
 
 export function AuthFrame({ side, children }: { side?: ReactNode; children: ReactNode }) {
   return (
     <div className="grid h-full min-[900px]:grid-cols-[1fr_1fr]">
-      <aside className="hidden min-[900px]:flex flex-col justify-between gap-10 bg-(--paper-2) border-r border-(--rule) p-10 lg:p-16">
+      <aside className="hidden min-[900px]:flex flex-col justify-center bg-(--paper-2) border-r border-(--rule) p-10 lg:p-16">
         {side}
       </aside>
       <section className="flex flex-col justify-center p-6 sm:p-10 lg:p-16">
         <div className="w-full max-w-[420px] mx-auto">
-          <div className="min-[900px]:hidden mb-8">
-            <BrandMark withWordmark />
-          </div>
           {children}
         </div>
       </section>

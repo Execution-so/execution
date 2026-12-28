@@ -634,7 +634,9 @@ describe("RoadmapInitiativePanel width (DS14)", () => {
 });
 
 describe("RoadmapInitiativePanel, create", () => {
-  const today = toDateOnly(new Date());
+  const now = new Date();
+  const today = toDateOnly(now);
+  const validEnd = toDateOnly(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7));
   let posts: Record<string, unknown>[];
   let postStatus: number;
   beforeEach(() => {
@@ -660,7 +662,7 @@ describe("RoadmapInitiativePanel, create", () => {
     window.dispatchEvent(e);
     return e.defaultPrevented;
   };
-  async function fill({ name = "Partner launch", keyResult = "Cut churn", end = "2026-12-20" } = {}) {
+  async function fill({ name = "Partner launch", keyResult = "Cut churn", end = validEnd } = {}) {
     fireEvent.change(title(), { target: { value: name } });
     fireEvent.click(kr());
     fireEvent.click(await screen.findByRole("option", { name: keyResult }));
@@ -764,7 +766,7 @@ describe("RoadmapInitiativePanel, create", () => {
     fireEvent.click(screen.getByRole("button", { name: copy.create }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     expect(posts).toEqual([
-      { title: "Partner launch", startDate: today, endDate: "2026-12-20", keyResultIds: ["kr-2"], ownerId: "u-2", teamId: "t-1", status: "not_started" },
+      { title: "Partner launch", startDate: today, endDate: validEnd, keyResultIds: ["kr-2"], ownerId: "u-2", teamId: "t-1", status: "not_started" },
     ]);
     expect(onCreated.mock.calls[0][0]).toMatchObject({ id: "new-1", teamId: "t-1", ownerId: "u-2", status: "not_started", planId: "p-2" });
   });
@@ -778,7 +780,7 @@ describe("RoadmapInitiativePanel, create", () => {
     expect(await screen.findByText(copy.failed)).toHaveClass("alert-drift");
     expect(title()).toHaveValue("Partner launch");
     expect(kr()).toHaveTextContent("Cut churn");
-    expect(screen.getByLabelText("End")).toHaveValue("2026-12-20");
+    expect(screen.getByLabelText("End")).toHaveValue(validEnd);
     expect(onCreated).not.toHaveBeenCalled();
   });
 
@@ -807,7 +809,7 @@ describe("RoadmapInitiativePanel, create", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(title()).toHaveValue("Partner launch");
     expect(kr()).toHaveTextContent("Cut churn");
-    expect(screen.getByLabelText("End")).toHaveValue("2026-12-20");
+    expect(screen.getByLabelText("End")).toHaveValue(validEnd);
 
     fireEvent.keyDown(title(), { key: "Escape" });
     const again = await screen.findByRole("alertdialog", { name: copy.discardTitle });

@@ -28,7 +28,7 @@ import {
 import { parseRoadmapConfig, type RoadmapConfig } from "@shared/roadmaps";
 import type { PublicRoadmap, PublicRoadmapInitiative } from "@shared/shared-roadmap";
 import { turnOnRoadmapShare } from "./shares";
-import { readPublicRoadmap } from "./public-roadmap";
+import { readPublicRoadmap, previewRoadmap } from "./public-roadmap";
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 90_000 });
 
@@ -90,7 +90,7 @@ async function share(viewType: "timeline" | "kanban" | "now_next_later", raw: Re
     .values({ workspaceId: A, name: `Shared ${viewType}`, viewType, config: parseRoadmapConfig(raw) })
     .returning({ id: roadmaps.id });
   ids.push(row.id);
-  const { token } = await turnOnRoadmapShare(row.id, A, fx.userId);
+  const { token } = await turnOnRoadmapShare(row.id, A, fx.userId, (await previewRoadmap(row.id,A,true)).approved);
   return { token, roadmapId: row.id };
 }
 
@@ -299,4 +299,35 @@ describe("readPublicRoadmap", () => {
     expect(keyOf("Finished work")).toBeUndefined();
     expect(answer.dependencies).toEqual([{ from: keyOf("Shown work"), to: keyOf("Queued work") }]);
   });
+});
+
+it("requires an explicit draft opt-in, omits new and relinked work and rechecks archived plans", async () => {
+  const { token, roadmapId } = await share("timeline", { showInactiveLanes: true });
+  expect((await previewRoadmap(roadmapId, A, false)).approved.pairs).toEqual([]);
+  expect(titlesOf(await timeline(token))).toContain("Shown work");
+  const added = await initiative("Future item", { status: "in_progress", teamId: betaTeamId, krId: fx.a.krId });
+  expect(titlesOf(await timeline(token))).not.toContain("Future item");
+  const rotated = await turnOnRoadmapShare(
+    roadmapId,
+    A,
+    fx.userId,
+    (await previewRoadmap(roadmapId, A, true)).approved,
+  );
+  expect(titlesOf(await timeline(rotated.token))).toContain("Future item");
+  await db.delete(initiativeKrLinks).where(eq(initiativeKrLinks.initiativeId, added));
+  await db.insert(initiativeKrLinks).values({ initiativeId: added, keyResultId: fx.a.krId });
+  expect(titlesOf(await timeline(rotated.token))).not.toContain("Future item");
+  for (const state of [
+    { visibility: "private" as const },
+    { visibility: "public" as const, status: "archived" as const },
+  ]) {
+    await db.update(plans).set(state).where(eq(plans.id, fx.a.planId));
+    expect(titlesOf(await timeline(rotated.token))).toEqual([]);
+  }
+  vi.stubEnv("DISABLE_ROADMAP_SHARING", "true");
+  try {
+    expect(await read(rotated.token)).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

@@ -30,7 +30,8 @@ import { performInviteTeamMember } from "./invite-team-member-handler";
 import { performCreateTask } from "./create-task-handler";
 import { performListTasks } from "./list-tasks-handler";
 import { createTaskInWorkspace } from "../../tasks/storage";
-import { tasks, auditLogs } from "@shared/schema";
+import { tasks, auditLogs, users } from "@shared/schema";
+import { createAgentMember, removeAgentMember } from "../../agent-members/storage";
 
 let fx: TwoWorkspaceFixture;
 
@@ -163,11 +164,41 @@ describe("create_task and list_tasks", () => {
     expect(audit[0]).toMatchObject({ workspaceId: fx.a.workspaceId, entityType: "task" });
   });
 
+  it("looks up an exact built-in key only in the caller's workspace", async () => {
+    const own = await createTaskInWorkspace(fx.a.workspaceId, fx.userId, { teamId: fx.a.teamId, title: "Own task" });
+    await createTaskInWorkspace(fx.b.workspaceId, fx.userId, { teamId: fx.b.teamId, title: "Other workspace" });
+    const key = own.key.toLowerCase();
+    const result = await performListTasks({ key }, inA());
+    expect(result).toMatchObject({ total: 1, tasks: [{ key: own.key, title: "Own task" }] });
+    expect(await performListTasks({ key: "ABC-2147483647" }, inA())).toEqual({ total: 0, tasks: [] });
+    await expect(performListTasks({ key: "ABC-9999999999" }, inA())).rejects.toThrow(/key/);
+    await expect(performListTasks({ key, cycle: "none" }, inA())).rejects.toThrow(/without other filters/);
+  });
+
   it("never lists workspace B's tasks", async () => {
     const title = `b-only-${randomUUID()}`;
     await createTaskInWorkspace(fx.b.workspaceId, fx.userId, { teamId: fx.b.teamId, title });
     const out = await performListTasks({}, inA());
     expect(out.tasks.map((t) => t.title)).not.toContain(title);
+  });
+
+  // fails_when=Pace names an agent member's task as if a person held it, or a removed agent as still working
+  it("names an agent assignee as an agent, and a removed one as removed", async () => {
+    const { agentUserId } = await createAgentMember(fx.a.workspaceId, { name: "Claude Code", teamId: fx.a.teamId, sponsorUserId: fx.userId });
+    try {
+      const title = `agent-task-${randomUUID()}`;
+      await createTaskInWorkspace(fx.a.workspaceId, fx.userId, { teamId: fx.a.teamId, title, assigneeId: agentUserId });
+      const assignee = async () => {
+        const t = (await performListTasks({ assigneeId: agentUserId }, inA())).tasks.find((x) => x.title === title);
+        return [t?.assignee, t?.assigneeKind];
+      };
+      expect(await assignee()).toEqual(["Claude Code", "agent"]);
+      await removeAgentMember(fx.a.workspaceId, agentUserId, fx.userId);
+      expect(await assignee()).toEqual(["Claude Code", "removed agent"]);
+    } finally {
+      await db.delete(tasks).where(eq(tasks.assigneeId, agentUserId));
+      await db.delete(users).where(eq(users.id, agentUserId));
+    }
   });
 
   it("refuses a malformed list_tasks input instead of passing it to storage", async () => {

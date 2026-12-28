@@ -57,6 +57,7 @@ import {
   userTeamRoles,
   users,
   workspaceMembers,
+  workspaces,
 } from "@shared/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import workspacesRouter from "./workspaces";
@@ -368,6 +369,64 @@ describe("POST /invitations/:token/join never signs in to an account that alread
     expect(typeof res.body.data.accessToken).toBe("string");
     expect(res.body.data.user.email).toBe(to);
     expect((await membershipIn(fx.a.workspaceId, res.body.data.user.id))?.role).toBe("editor");
+  });
+});
+
+// protects=a locked workspace (trial ended unpaid) takes no new members, by either link route (D7);
+// fails_when=accept or join adds a member, or join creates the account, before the lock is read.
+describe("invitations into a locked workspace", () => {
+  const lockA = (on: boolean) =>
+    db
+      .update(workspaces)
+      .set(on ? { trialEndsAt: new Date(Date.now() - 86_400_000), trialConverted: false } : { trialEndsAt: null, trialConverted: true })
+      .where(eq(workspaces.id, fx.a.workspaceId));
+
+  it("join answers 402, creates no account and leaves the invitation pending", async () => {
+    const to = `locked-${randomUUID()}@test.local`;
+    createdEmails.push(to);
+    const token = await storedInvitation(to, null);
+    await lockA(true);
+    try {
+      const res = await request(app)
+        .post(`/api/workspaces/invitations/${token}/join`)
+        .send({ fullName: "Locked Person", password: "a-long-password" });
+      expect(res.status).toBe(402);
+      expect(res.body.code).toBe("TRIAL_ENDED");
+      expect(await db.select().from(users).where(eq(users.email, to))).toHaveLength(0);
+      expect((await invitationsFor(to))[0].acceptedAt).toBeNull();
+    } finally {
+      await lockA(false);
+    }
+  });
+
+  it("accept answers 402 and adds no membership", async () => {
+    const someone = await existingUser();
+    const token = await storedInvitation(someone.email, null);
+    authState.userId = someone.id;
+    authState.email = someone.email;
+    await lockA(true);
+    try {
+      const res = await request(app).post(`/api/workspaces/invitations/${token}/accept`);
+      expect(res.status).toBe(402);
+      expect(await membershipIn(fx.a.workspaceId, someone.id)).toBeUndefined();
+    } finally {
+      await lockA(false);
+    }
+  });
+
+  // fails_when=the lock is read before the address check, so a forwarded link tells a stranger the workspace is locked.
+  it("accept by someone the invitation was not sent to answers 403, never the lock", async () => {
+    const invitee = await existingUser();
+    const other = await existingUser();
+    const token = await storedInvitation(invitee.email, null);
+    authState.userId = other.id;
+    authState.email = other.email;
+    await lockA(true);
+    try {
+      expect((await request(app).post(`/api/workspaces/invitations/${token}/accept`)).status).toBe(403);
+    } finally {
+      await lockA(false);
+    }
   });
 });
 

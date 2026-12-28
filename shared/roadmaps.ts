@@ -83,6 +83,7 @@ export const ROADMAP_TEMPLATES: ReadonlyArray<{
 export type RemovedFilterIds = { teamIds: string[]; ownerIds: string[]; planIds: string[] };
 
 export type SavedRoadmap = {
+  revision?: number;
   id: string;
   name: string;
   viewType: "timeline" | "kanban" | "now_next_later";
@@ -96,6 +97,6 @@ export type SavedRoadmap = {
   shared: boolean;
 };
 
-export type RoadmapShareState = { shared: boolean; createdAt: string | null };
+export type RoadmapShareState = { needsReview?: boolean; shared: boolean; createdAt: string | null };
 
 export type RoadmapList = { roadmaps: SavedRoadmap[]; total: number; initiativeCount: number };

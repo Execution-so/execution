@@ -36,6 +36,7 @@ let shared: boolean;
 let deletes: number;
 function serve() {
   server.use(
+    http.get(URL_+"/preview", () => HttpResponse.json({ data: {stamp:"reviewed",view:{ status:"ok",viewType:"timeline",rows:[],dependencies:[],name:"Q1" }} })),
     http.get(URL_, () => HttpResponse.json({ success: true, data: { shared, createdAt: shared ? "2026-11-20T09:00:00.000Z" : null } })),
     http.post(URL_, () => {
       shared = true;
@@ -59,8 +60,10 @@ function setup(roadmap = rm(), o: { canEdit?: boolean; saveStatus?: AutosaveStat
   const view = renderWithProviders(panel(roadmap, o));
   return Object.assign(userEvent.setup(), { rerenderWith: (next: SavedRoadmap, no = o) => view.rerender(panel(next, no)) });
 }
-const openDialog = async (u: ReturnType<typeof userEvent.setup>, label: string = copy.open) =>
-  u.click(await screen.findByRole("button", { name: label }));
+const openDialog = async (u: ReturnType<typeof userEvent.setup>, label: string = copy.open) => {
+  await u.click(await screen.findByRole("button", { name: label }));
+  await waitFor(() => expect(screen.queryByText("Checking the public view…")).toBeNull());
+};
 
 beforeEach(() => {
   deletes = 0;
@@ -138,6 +141,7 @@ describe("RoadmapSharePanel", () => {
     const u = setup(rm({ shared: true }));
     await openDialog(u, copy.openOn);
     await u.click(await screen.findByRole("button", { name: copy.turnOff }));
+    await waitFor(() => expect(screen.queryByText("Checking the public view…")).toBeNull());
     expect(screen.getByText(copy.confirmLine)).toBeInTheDocument();
     expect(deletes).toBe(0);
     await waitFor(() => expect(screen.getByRole("button", { name: copy.keep })).toHaveFocus());
@@ -156,6 +160,7 @@ describe("RoadmapSharePanel", () => {
     const u = setup(rm({ shared: true }));
     await openDialog(u, copy.openOn);
     await u.click(await screen.findByRole("button", { name: copy.newLink }));
+    await waitFor(() => expect(screen.queryByText("Checking the public view…")).toBeNull());
     expect(screen.getByText(copy.confirmLine)).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: copy.newLink }));
     const field = (await screen.findByLabelText(copy.linkLabel)) as HTMLInputElement;
@@ -166,7 +171,7 @@ describe("RoadmapSharePanel", () => {
     const u = setup(rm({ shared: true }));
     await openDialog(u, copy.openOn);
     await u.click(await screen.findByRole("button", { name: copy.newLink }));
-    expect(screen.getByRole("button", { name: copy.newLink })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: copy.newLink })).toBeEnabled());
     u.rerenderWith(rm({ shared: true }), { saveStatus: "saving" });
     expect(screen.getByRole("button", { name: copy.newLink })).toBeDisabled();
   });

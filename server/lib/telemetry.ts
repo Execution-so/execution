@@ -48,7 +48,7 @@ export async function buildTelemetryPing(): Promise<TelemetryPing | null> {
     select
       (select ${workspaces.id} from ${workspaces} order by ${workspaces.createdAt} asc limit 1) as "firstWorkspaceId",
       ${total(workspaces)} as "workspaces",
-      (select count(*)::int from ${users} where ${users.id} <> ${PACE_SYSTEM_USER_ID}) as "users",
+      (select count(*)::int from ${users} where ${users.id} <> ${PACE_SYSTEM_USER_ID} and ${users.kind} = 'person') as "users",
       ${total(plans)} as "plans",
       ${total(keyResults)} as "keyResults",
       ${total(initiatives)} as "initiatives",

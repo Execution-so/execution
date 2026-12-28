@@ -68,7 +68,7 @@ describe("persistOnboardingStrategy role/team routing (real DB)", () => {
       id: WS_ID,
       name: `PRT ${suffix}`,
       slug: `prt-ws-${suffix}`,
-      plan: "free",
+      subscriptionTier: "pro_plus", plan: "pro_plus",
     } as any);
     await createUser({
       id: USR_ID,

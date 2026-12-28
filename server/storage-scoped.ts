@@ -18,6 +18,7 @@ import {
   objectives,
   keyResults,
   plans,
+  auditLogs,
   krRelationships,
   krPredictions,
   initiatives,
@@ -523,13 +524,13 @@ export async function updateInitiativeInWorkspace(
     externalLastSyncedAt?: Date;
     progressPercentage?: string;
   },
-  opts?: { keyResultId?: string; expected?: InitiativeExpected },
+  opts?: { keyResultId?: string; expected?: InitiativeExpected; auditUserId?: string },
 ): Promise<(Initiative & { previousKeyResultId?: string }) | undefined> {
   let oldInit: Initiative | undefined;
   let init: Initiative | undefined;
   let previousKeyResultId: string | undefined;
 
-  if (opts?.keyResultId || opts?.expected) {
+  if (opts?.keyResultId || opts?.expected || opts?.auditUserId) {
     // R1/E7: lock the row so a second swap waits and `expected` is compared
     // against the state this write replaces. Everything commits or nothing.
     const result = await db.transaction(async (tx) => {
@@ -567,6 +568,20 @@ export async function updateInitiativeInWorkspace(
         await tx
           .insert(initiativeKrLinks)
           .values({ initiativeId: id, keyResultId: opts.keyResultId });
+      }
+      if (opts.auditUserId) {
+        const fields = ["title", "startDate", "endDate", "status", "progressPercentage", "ownerId", "teamId"] as const;
+        const changes = fields
+          .filter((k) => locked[k] !== row[k])
+          .map((field) => ({ field, from: locked[field], to: row[field] }));
+        await tx.insert(auditLogs).values({
+          workspaceId,
+          userId: opts.auditUserId,
+          entityId: id,
+          entityType: "initiative",
+          action: "initiative_updated",
+          metadata: { status: data.status, changes },
+        });
       }
       return { locked, row, previous: link?.keyResultId };
     });

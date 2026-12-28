@@ -65,6 +65,8 @@ vi.mock("../lib/billing/token-tracker", async () => {
 vi.mock("../middleware/rate-limit", () => ({
   clientIp: (req: any) => req.ip,
   streamTokenLimiter: (_req: any, _res: any, next: any) => next(),
+  onboardingLimiter: (_req: any, _res: any, next: any) => next(),
+  preWorkspaceOnboardingLimiter: (_req: any, _res: any, next: any) => next(),
   paceLimiter: (_req: any, _res: any, next: any) => next(),
 }));
 

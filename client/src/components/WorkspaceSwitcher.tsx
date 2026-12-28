@@ -326,7 +326,7 @@ export function CreateWorkspaceDialog({
                   <p>
                     This workspace starts with a{" "}
                     <strong className="text-primary">14 day {TIER_NAMES.pro} trial</strong>. After the trial it
-                    moves to {TIER_NAMES.free} unless you ask to keep {TIER_NAMES.pro}.
+                    becomes read-only until an owner or admin picks a plan. Without a plan, workspace data is deleted after 90 days.
                   </p>
                   <p className="text-primary/60">Each workspace has its own plan.</p>
                 </div>

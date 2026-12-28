@@ -32,12 +32,21 @@ case "${1:-}" in
   boot)
     compose="docker compose"
     $compose version >/dev/null 2>&1 || compose="docker-compose"
-    export COMPOSE_PROJECT_NAME=execution-ci PORT="${CI_PORT:-3999}"
+    export COMPOSE_PROJECT_NAME="execution-ci-$(node -p 'require("crypto").randomUUID()')" PORT="${CI_PORT:-3999}"
+    export BIND=127.0.0.1 APP_URL="http://localhost:$PORT"
+    export DATABASE_URL=postgres://execution:execution@db:5432/execution
     # A test run is not an install: it sends no telemetry.
     override="$(mktemp)"
-    printf 'services:\n  app:\n    environment:\n      TELEMETRY_DISABLED: "true"\n' > "$override"
+    cat > "$override" <<'YAML'
+services:
+  app:
+    env_file: !reset []
+    environment:
+      TELEMETRY_DISABLED: "true"
+      DISABLE_SCHEDULED_JOBS: "true"
+YAML
     files=(-f docker-compose.yml -f "$override")
-    trap '$compose "${files[@]}" down -v >/dev/null 2>&1 || true; rm -f "$override"' EXIT
+    trap '$compose "${files[@]}" down -v --rmi local >/dev/null 2>&1 || true; rm -f "$override"' EXIT
 
     $compose "${files[@]}" up -d --build
     up=0
@@ -80,12 +89,24 @@ case "${1:-}" in
       const { workspaces = [] } = (await list.json()).data ?? {};
       expect(list.status === 200 && workspaces.length === 1, `the workspace list answered ${list.status} with ${workspaces.length} workspace(s)`);
 
+      // A new owner can create and read a plan without a provider key.
+      const workspaceId = workspaces[0].id;
+      const headers = { authorization: `Bearer ${account.accessToken}`, "x-workspace-id": workspaceId, "content-type": "application/json" };
+      const goals = ["Activated teams", "Resolved cases", "Renewals"].map(title => ({ title, from: 0, to: 10 }));
+      const save = () => fetch(base + "/api/onboarding/quick-start", {
+        method: "POST", headers, body: JSON.stringify({ keyResults: goals }),
+      });
+      expect((await save()).ok, "the owner could not save three goals");
+      expect((await save()).status === 409, "a repeated save created another plan");
+      const prs = await fetch(base + "/api/workspaces/" + workspaceId + "/github/pull-requests", { headers });
+      const result = (await prs.json()).data;
+      expect(result?.keyResults?.length === 3 && !result.appConfigured, "fresh workspace did not retain three goals without GitHub");
       // The first account owns the install. Everyone after it joins by invite.
       const second = await signUp("second");
       const refusal = await second.json();
       expect(second.status === 403 && refusal.code === "signup_closed", `a second sign up answered ${second.status}`);
       expect((await signupOpen()) === false, "the sign up options still say open after the first account");
-      console.log("boot check passed: the image builds, the server starts, the first sign up works, the second is refused");
+      console.log("boot check passed: the image builds, the server starts, the first sign up works, three goals persist without an AI key, the second signup is refused");
     '
     ;;
 

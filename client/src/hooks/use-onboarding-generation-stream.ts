@@ -94,6 +94,12 @@ export function useOnboardingGenerationStream(
         if (!tokenRes.ok) {
           if (cancelled) return;
           const body = await tokenRes.json().catch(() => ({}));
+          if (tokenRes.status === 402 || body?.code === "TRIAL_ENDED") {
+            setErrorIsTransport(false);
+            setStatus("error");
+            setError("TRIAL_ENDED");
+            return;
+          }
           const msg = body?.error ?? `No stream token (${tokenRes.status})`;
           // No stream was opened, so nothing ran on the server.
           setErrorIsTransport(true);

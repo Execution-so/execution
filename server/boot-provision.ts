@@ -963,6 +963,22 @@ export async function runBootProvisioning(pool: Pool): Promise<void> {
   } catch (err) {
     console.error("[boot-sql] roadmap_shares table failed (non-fatal, will retry next boot):", err);
   }
+  // Cloud also needs migration 0020. Do not serve an older sharing policy on a partial upgrade.
+  await pool.query(`
+    ALTER TABLE roadmaps ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
+    ALTER TABLE roadmap_shares ADD COLUMN IF NOT EXISTS approved jsonb;
+    CREATE TABLE IF NOT EXISTS roadmap_personal_views (
+      id varchar(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+      roadmap_id varchar(36) NOT NULL REFERENCES roadmaps(id) ON DELETE CASCADE,
+      user_id varchar(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name varchar(120) NOT NULL, filters jsonb NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS roadmap_personal_user_idx ON roadmap_personal_views(user_id, roadmap_id);
+    CREATE TABLE IF NOT EXISTS roadmap_planning (
+      workspace_id varchar(36) PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+      revision integer NOT NULL DEFAULT 0, items jsonb NOT NULL DEFAULT '[]'::jsonb
+    );
+  `);
 
   // The bridge (2026-11-11), migrations/0004 on a self-hosted install. First
   // the Key Results an invitation names its reader the owner of.

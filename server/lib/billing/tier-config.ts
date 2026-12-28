@@ -34,6 +34,7 @@ export interface TierConfig {
   maxTeams: number; // -1 = unlimited
   maxAgentActionsPerMonth: number; // -1 = unlimited, 0 = none
   maxWatchRules: number; // rules a workspace may keep, paused ones too; -1 = unlimited, 0 = none
+  maxAgentMembers: number; // active agent members (decision 0015); -1 = unlimited
   // F3: weighted tokens of background model work (nightly narrative + cycle)
   // allowed per workspace per UTC day; separate from the monthly chat budget.
   nightlyBackgroundTokenCap: number;

@@ -1,3 +1,4 @@
+import { initiativeDates } from "./initiative-dates";
 import { db } from "../../../db";
 import { plans, objectives, keyResults, initiatives, initiativeKrLinks } from "@shared/schema";
 import { getDefaultTeam, getPulseMessages } from "../../../storage";
@@ -57,6 +58,21 @@ export async function performCreateOkr(
   // POST /plans is requireEditor; the chat routes take any member.
   if (!hasWorkspaceRole(ctx.userRole, "editor")) throw new Error(VIEW_ONLY_REFUSAL);
   const now = new Date();
+  if (!input.objective.title.trim() || !input.keyResults.length || input.keyResults.some(kr => !kr.title.trim())) {
+    throw new Error("Give the objective and at least one Key Result a title.");
+  }
+  // Resolve every link against this draft before saving anything. Guessing
+  // the first KR would give the user a valid plan with the wrong links.
+  const titles = input.keyResults.map(kr => kr.title.trim());
+  const draft = (input.initiatives ?? []).map(item => {
+    if (!item.title.trim()) throw new Error("Give each initiative a title.");
+    const target = item.linkedKrTitle?.trim() ?? (titles.length === 1 ? titles[0] : undefined);
+    const index = titles.indexOf(target ?? "");
+    if (!target || index < 0 || titles.lastIndexOf(target) !== index) {
+      throw new Error("Match each initiative to one unique Key Result title from this draft.");
+    }
+    return { title: item.title, description: item.description, index, ...initiativeDates(item, now) };
+  });
   const quarterStart = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1);
   const quarterEnd = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3 + 3, 0);
 
@@ -116,7 +132,6 @@ export async function performCreateOkr(
     }).returning();
 
     const keyResultIds: string[] = [];
-    const krByTitle = new Map<string, string>();
     for (let i = 0; i < input.keyResults.length; i++) {
       const krData = input.keyResults[i];
       const [kr] = await tx.insert(keyResults).values({
@@ -131,19 +146,15 @@ export async function performCreateOkr(
         orderIndex: i,
       }).returning();
       keyResultIds.push(kr.id);
-      krByTitle.set(krData.title, kr.id);
 
       if (paceKrParents) await paceKrParents.link(tx, kr.id, krData, linkable);
     }
 
     const initiativeIds: string[] = [];
-    if (input.initiatives && defaultTeamIdForInitiatives) {
-      for (const initItem of input.initiatives) {
-        const linkedKrId = initItem.linkedKrTitle
-          ? krByTitle.get(initItem.linkedKrTitle) ?? keyResultIds[0]
-          : keyResultIds[0];
-        const startDate = initItem.startDate || new Date().toISOString().split("T")[0];
-        const endDate = initItem.endDate || new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+    if (defaultTeamIdForInitiatives) {
+      for (const initItem of draft) {
+        const linkedKrId = keyResultIds[initItem.index];
+        const { startDate, endDate } = initItem;
 
         // Schema note: initiatives table has NO keyResultId column.
         // The canonical KR link is via initiativeKrLinks join table.

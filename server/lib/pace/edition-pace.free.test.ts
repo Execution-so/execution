@@ -25,6 +25,7 @@ const workspaceContext = {
 describe("Pace without memory (free edition)", () => {
   it("registers no memory tools and the skill registry still covers exactly the registered tools", () => {
     const names = paceTools.map((t) => t.name);
+    expect(names).not.toContain("search_decisions");
     expect(names).not.toContain("note_memory");
     expect(names).not.toContain("recall_memory");
     expect(coreToolNames()).not.toContain("note_memory");
@@ -43,6 +44,7 @@ describe("Pace without memory (free edition)", () => {
       roomContext: null,
     });
     expect(out).toContain("- notion: Roadmap DB: the team's roadmap");
+    expect(out).not.toContain("search_decisions");
     expect(out).not.toContain("note_memory");
     expect(out).not.toContain("recall_memory");
   });

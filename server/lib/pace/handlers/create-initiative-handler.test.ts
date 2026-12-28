@@ -91,6 +91,16 @@ describe("performCreateInitiative", () => {
     krLookup.found = true;
   });
 
+  it.each([
+    ["2030-02-29", "2030-03-16"],
+    ["2030-03-16", "2030-03-15"],
+    ["2030-03-16", "later"],
+  ])("refuses invalid dates %s to %s before saving", async (startDate, endDate) => {
+    await expect(performCreateInitiative({ title: "Dispatch", keyResultId: "kr", startDate, endDate }, ctx))
+      .rejects.toThrow(/date/);
+    expect(insertCalls).toEqual([]);
+  });
+
   it("writes nothing when the Key Result is not one of this workspace's", async () => {
     krLookup.found = false;
 

@@ -25,7 +25,7 @@ export default function GoogleCallback() {
     }
 
     if (!token || !refresh) {
-      setError("Missing authentication data. Redirecting...");
+      setError("Google sign-in didn’t finish. Please try again.");
       setTimeout(() => setLocation("/login"), 2000);
       return;
     }
@@ -70,7 +70,7 @@ export default function GoogleCallback() {
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
           <p className="text-(--drift) mb-2">{error}</p>
-          <p className="text-muted-foreground text-sm">Redirecting to login...</p>
+          <p className="text-muted-foreground text-sm">Returning to the login page…</p>
         </div>
       </div>
     );

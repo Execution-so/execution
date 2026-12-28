@@ -10,8 +10,8 @@
 
 import { Request, Response, NextFunction } from "express";
 import { db } from "../../db";
-import { workspaces, agentActions, teams } from "@shared/schema";
-import { eq, and, gte, inArray, ne, sql } from "drizzle-orm";
+import { workspaces, agentActions, teams, users } from "@shared/schema";
+import { eq, and, gte, inArray, ne, notExists, sql } from "drizzle-orm";
 import {
   type SubscriptionTier,
   type TierFeature,
@@ -22,6 +22,7 @@ import {
 } from "./tier-config";
 import { PACE_SYSTEM_USER_ID } from "../../scripts/seed-pace-system-user";
 import { startOfUtcMonth } from "../utc-month";
+import { lockedWorkspaceSql } from "./trial-manager";
 
 const APP_URL = process.env.APP_URL || "http://localhost:3000";
 const upgradeUrl = `${APP_URL}/settings?section=billing`;
@@ -47,7 +48,7 @@ export async function workspacesWithFeature(feature: TierFeature): Promise<{ id:
   return db
     .select({ id: workspaces.id, name: workspaces.name })
     .from(workspaces)
-    .where(inArray(workspaces.subscriptionTier, tiers));
+    .where(and(inArray(workspaces.subscriptionTier, tiers), sql`not ${sql.raw(lockedWorkspaceSql("workspaces"))}`));
 }
 
 /**
@@ -152,9 +153,21 @@ export function requireTeamLimit() {
  * Usage: router.post("/:id/approve", requireAgentActionLimit(), handler)
  */
 export function requireAgentActionLimit() {
-  return tierGuard("Agent action limit", async (tier, workspaceId) => {
+  return tierGuard("Agent action limit", async (tier, workspaceId, req) => {
     const limit = getTierConfig(tier).maxAgentActionsPerMonth;
     if (limit === -1) return null;
+
+    // Approving an agent member's proposal is never held by the limit it does not count toward.
+    const actionId = req.params?.id;
+    if (typeof actionId === "string") {
+      const [initiator] = await db
+        .select({ kind: users.kind })
+        .from(agentActions)
+        .innerJoin(users, eq(users.id, agentActions.initiatedByUserId))
+        .where(and(eq(agentActions.id, actionId), eq(agentActions.workspaceId, workspaceId)))
+        .limit(1);
+      if (initiator?.kind === "agent") return null;
+    }
 
     const [countResult] = await db
       .select({ count: sql<number>`count(*)::int` })
@@ -166,6 +179,11 @@ export function requireAgentActionLimit() {
           // F3 P5: the limit measures what people ask for; Pace's own
           // nightly proposals would otherwise lock pro out mid-month.
           ne(agentActions.initiatedByUserId, PACE_SYSTEM_USER_ID),
+          // Decision 0015: an agent member's proposals do not count either.
+          notExists(
+            db.select({ one: sql`1` }).from(users)
+              .where(and(eq(users.id, agentActions.initiatedByUserId), eq(users.kind, "agent"))),
+          ),
         ),
       );
 

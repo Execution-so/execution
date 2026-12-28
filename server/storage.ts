@@ -1,5 +1,6 @@
 import { eq, and, asc, desc, sql, gt, gte, lte, lt, count, ne, isNull, inArray, or } from "drizzle-orm";
 import { getTierConfig, type SubscriptionTier } from "./lib/billing/tier-config";
+import { isWorkspaceLocked, lockedWorkspaceSql } from "./lib/billing/trial-manager";
 import { db } from "./db";
 import type { OnboardingSignalRun } from "@shared/onboarding-signals";
 import { wouldCreateCycle } from "@shared/dependency-cycle";
@@ -234,12 +235,12 @@ export async function updateWorkspace(
 
 /**
  * A workspace row as a member's browser may see it. The BYOK key (encrypted),
- * the model policy and the Stripe customer id stay on the server: the model
+ * the model policy and the Stripe customer and subscription ids stay on the server: the model
  * settings read their own owner and admin route, and billing goes through its
  * own routes.
  */
 export function clientWorkspace<T extends Workspace>(row: T) {
-  const { modelApiKeyEncrypted: _key, modelPolicy: _policy, stripeCustomerId: _stripe, ...rest } = row;
+  const { modelApiKeyEncrypted: _key, modelPolicy: _policy, stripeCustomerId: _stripe, stripeSubscriptionId: _sub, ...rest } = row;
   return rest;
 }
 
@@ -253,7 +254,8 @@ export async function getUserWorkspaces(userId: string) {
   // client can skip calls the server would refuse and say why.
   return result.map((r) => {
     const { features, maxTeams } = getTierConfig((r.workspace.subscriptionTier || "free") as SubscriptionTier);
-    return { ...clientWorkspace(r.workspace), role: r.role, features, maxTeams };
+    // locked: trial ended unpaid (decision 0016); sign in lands such a workspace in the app.
+    return { ...clientWorkspace(r.workspace), role: r.role, features, maxTeams, locked: isWorkspaceLocked(r.workspace) };
   });
 }
 
@@ -276,6 +278,26 @@ export async function getWorkspaceMember(
     )
     .limit(1);
   return result[0];
+}
+
+/**
+ * The member row plus the workspace's trial columns, in one query: the
+ * workspace middleware reads both on every request (trial end lock).
+ */
+export async function getWorkspaceMemberWithTrial(workspaceId: string, userId: string) {
+  const [row] = await db
+    .select({
+      member: workspaceMembers,
+      subscriptionTier: workspaces.subscriptionTier,
+      trialEndsAt: workspaces.trialEndsAt,
+      trialConverted: workspaces.trialConverted,
+      stripeSubscriptionStatus: workspaces.stripeSubscriptionStatus,
+    })
+    .from(workspaceMembers)
+    .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+    .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)))
+    .limit(1);
+  return row;
 }
 
 export async function addWorkspaceMember(
@@ -1598,18 +1620,22 @@ export async function getWorkspaceInitiatives(
   });
 }
 
-/** Creates an initiative and its Key Result link(s) together: both rows or neither (R6). */
-export async function createInitiativeWithKrLinks(
+/** The planning board also needs to persist its new link in this same transaction. */
+export async function insertLinkedInitiative(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   data: InsertInitiative,
   keyResultIds: string[],
 ): Promise<Initiative> {
-  const init = await db.transaction(async (tx) => {
-    const [row] = await tx.insert(initiatives).values(data).returning();
-    for (const keyResultId of keyResultIds) {
-      await tx.insert(initiativeKrLinks).values({ initiativeId: row.id, keyResultId });
-    }
-    return row;
-  });
+  const [row] = await tx.insert(initiatives).values({
+    ...data, progressPercentage: data.status === "completed" ? "100" : "0",
+  }).returning();
+  for (const keyResultId of keyResultIds) {
+    await tx.insert(initiativeKrLinks).values({ initiativeId: row.id, keyResultId });
+  }
+  return row;
+}
+
+export function recordInitiativeCreated(init: Initiative) {
   logStrategyEvent({
     workspaceId: init.workspaceId,
     eventType: "initiative_created",
@@ -1619,6 +1645,15 @@ export async function createInitiativeWithKrLinks(
     source: "manual",
     payload: { title: init.title, status: init.status },
   });
+}
+
+/** Creates an initiative and its Key Result links together. */
+export async function createInitiativeWithKrLinks(
+  data: InsertInitiative,
+  keyResultIds: string[],
+): Promise<Initiative> {
+  const init = await db.transaction(tx => insertLinkedInitiative(tx, data, keyResultIds));
+  recordInitiativeCreated(init);
   return init;
 }
 
@@ -1734,6 +1769,7 @@ export async function getWorkspaceKeyResultsForDashboard(
 
 // Get roadmap data: KR swim lanes with linked initiatives + objective context
 type RoadmapInitiative = Initiative & {
+  krLinkId: string;
   ownerName: string | null;
   ownerAvatarUrl: string | null;
   assignees: { userId: string; fullName: string; avatarUrl: string | null }[];
@@ -1752,6 +1788,7 @@ export async function getWorkspaceRoadmapData(
     initiatives: RoadmapInitiative[];
   }>;
   undatedInitiatives: Initiative[];
+  unlinkedInitiatives: Initiative[];
   dependencies: Array<{
     id: string;
     workspaceId: string;
@@ -1841,6 +1878,7 @@ export async function getWorkspaceRoadmapData(
           .from(initiativeKrLinks)
           .where(inArray(initiativeKrLinks.keyResultId, krIds))
       : [];
+  const linkIds = new Map(allLinks.map(link => [link.keyResultId + "/" + link.initiativeId, link.id]));
   const initiativeIdsByKR = new Map<string, string[]>();
   for (const link of allLinks) {
     const arr = initiativeIdsByKR.get(link.keyResultId) ?? [];
@@ -1918,7 +1956,7 @@ export async function getWorkspaceRoadmapData(
             planId: plan.id,
             planName: plan.name,
             // Hydrated with real assignees below via a single batched query.
-            initiatives: linkedInitiatives.map((i) => ({ ...i, assignees: [] })),
+            initiatives: linkedInitiatives.map((i) => ({ ...i, krLinkId: linkIds.get(kr.id + "/" + i.id)!, assignees: [] })),
           });
         }
       }
@@ -1983,7 +2021,8 @@ export async function getWorkspaceRoadmapData(
     (init) => (!init.startDate || !init.endDate) && !assignedInitiativeIds.has(init.id)
   );
 
-  return { swimLanes, undatedInitiatives, dependencies, topLevelPlans };
+  const unlinkedInitiatives = allInitiatives.filter(i => !i.keyResultIds.length && i.startDate && i.endDate);
+  return { swimLanes, undatedInitiatives, unlinkedInitiatives, dependencies, topLevelPlans };
 }
 
 export async function linkInitiativeToKR(
@@ -2605,6 +2644,7 @@ export async function getWorkspaceBillingState(workspaceId: string) {
       tokenBudgetResetAt: workspaces.tokenBudgetResetAt,
       trialEndsAt: workspaces.trialEndsAt,
       trialConverted: workspaces.trialConverted,
+      stripeSubscriptionStatus: workspaces.stripeSubscriptionStatus,
       stripeCustomerId: workspaces.stripeCustomerId,
     })
     .from(workspaces)
@@ -2624,22 +2664,6 @@ export async function updateWorkspaceTokenUsage(
   await db
     .update(workspaces)
     .set({ ...updates, updatedAt: new Date() })
-    .where(eq(workspaces.id, workspaceId));
-}
-
-export async function resetWorkspaceTokenBudget(workspaceId: string) {
-  const now = new Date();
-  const nextReset = new Date(now);
-  nextReset.setDate(nextReset.getDate() + 30);
-
-  await db
-    .update(workspaces)
-    .set({
-      monthlyTokensUsed: 0,
-      monthlyOverageTokens: 0,
-      tokenBudgetResetAt: nextReset,
-      updatedAt: new Date(),
-    })
     .where(eq(workspaces.id, workspaceId));
 }
 
@@ -3288,7 +3312,9 @@ export async function getTeamDashboardBreakdown(
 // ============================================================================
 
 export async function getAllActiveWorkspaces() {
-  return db.select().from(workspaces);
+  // Scheduled reads (including native issue sync and daily signals) must
+  // stop during a lock. Self-hosted workspaces are always active.
+  return db.select().from(workspaces).where(sql`NOT ${sql.raw(lockedWorkspaceSql("workspaces"))}`);
 }
 
 export async function getWorkspaceKRProgressDelta(
@@ -4860,15 +4886,17 @@ export async function hasAnyIntegration(workspaceId: string): Promise<boolean> {
 }
 
 /**
- * Returns the total number of members in the workspace (all roles).
- * Used by the activation endpoint to check the "invite a teammate" milestone.
+ * People in the workspace (all roles); agent members (decision 0015) are not
+ * teammates. The activation endpoint's "invite a teammate" milestone reads it.
  */
 export async function countWorkspaceMembers(workspaceId: string): Promise<number> {
-  const rows = await db
-    .select({ id: workspaceMembers.userId })
-    .from(workspaceMembers)
-    .where(eq(workspaceMembers.workspaceId, workspaceId));
-  return rows.length;
+  return db.$count(
+    db.select({ id: workspaceMembers.userId })
+      .from(workspaceMembers)
+      .innerJoin(users, eq(users.id, workspaceMembers.userId))
+      .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(users.kind, "person")))
+      .as("people"),
+  );
 }
 
 // ============================================================================
@@ -5136,7 +5164,7 @@ export async function createWorkspaceApiKey(
 
 export async function getWorkspaceApiKeys(
   workspaceId: string
-): Promise<Omit<WorkspaceApiKey, "keyHash">[]> {
+): Promise<Omit<WorkspaceApiKey, "keyHash" | "agentUserId">[]> {
   const rows = await db
     .select({
       id: workspaceApiKeys.id,
@@ -5152,7 +5180,8 @@ export async function getWorkspaceApiKeys(
       updatedAt: workspaceApiKeys.updatedAt,
     })
     .from(workspaceApiKeys)
-    .where(eq(workspaceApiKeys.workspaceId, workspaceId))
+    // An agent member's key is managed with the agent (agent-members/storage.ts), not here.
+    .where(and(eq(workspaceApiKeys.workspaceId, workspaceId), isNull(workspaceApiKeys.agentUserId)))
     .orderBy(desc(workspaceApiKeys.createdAt));
   return rows;
 }
@@ -5414,7 +5443,9 @@ export async function getGithubInstallationByInstallationId(installationId: stri
   const [row] = await db
     .select()
     .from(githubInstallations)
-    .where(eq(githubInstallations.installationId, installationId))
+    .where(and(eq(githubInstallations.installationId, installationId),
+      sql`exists (select 1 from workspaces w where w.id = ${githubInstallations.workspaceId}
+        and not ${sql.raw(lockedWorkspaceSql("w"))})`))
     .limit(1);
   return row;
 }
@@ -5613,7 +5644,8 @@ export async function getWorkspaceInitiativeDependencies(workspaceId: string) {
 export async function createInitiativeDependency(
   workspaceId: string,
   fromInitiativeId: string,
-  toInitiativeId: string
+  toInitiativeId: string,
+  userId: string,
 ) {
   if (fromInitiativeId === toInitiativeId) {
     throw new Error("An initiative cannot depend on itself");
@@ -5633,22 +5665,46 @@ export async function createInitiativeDependency(
     throw new Error("This would create a circular dependency");
   }
 
-  const [row] = await db
-    .insert(initiativeDependencies)
-    .values({ workspaceId, fromInitiativeId, toInitiativeId })
-    .returning();
-  return row;
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(initiativeDependencies)
+      .values({ workspaceId, fromInitiativeId, toInitiativeId })
+      .returning();
+    await logDependency(tx, row, userId, "added");
+    return row;
+  });
 }
 
-export async function deleteInitiativeDependency(id: string, workspaceId: string) {
-  await db
-    .delete(initiativeDependencies)
-    .where(
-      and(
-        eq(initiativeDependencies.id, id),
-        eq(initiativeDependencies.workspaceId, workspaceId)
-      )
-    );
+async function logDependency(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  edge: typeof initiativeDependencies.$inferSelect,
+  userId: string,
+  change: "added" | "removed",
+) {
+  const [blocker] = await tx
+    .select({ title: initiatives.title })
+    .from(initiatives)
+    .where(and(eq(initiatives.workspaceId, edge.workspaceId), eq(initiatives.id, edge.fromInitiativeId)));
+  await tx
+    .insert(auditLogs)
+    .values({
+      workspaceId: edge.workspaceId,
+      userId,
+      entityType: "initiative",
+      entityId: edge.toInitiativeId,
+      action: "initiative.dependency_" + change,
+      metadata: { blocker: blocker?.title },
+    });
+}
+
+export async function deleteInitiativeDependency(id: string, workspaceId: string, userId: string) {
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .delete(initiativeDependencies)
+      .where(and(eq(initiativeDependencies.id, id), eq(initiativeDependencies.workspaceId, workspaceId)))
+      .returning();
+    if (row) await logDependency(tx, row, userId, "removed");
+  });
 }
 
 // ============================================================================

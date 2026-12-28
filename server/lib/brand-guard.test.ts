@@ -1,3 +1,4 @@
+import { BRAND } from "../../shared/brand";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -84,6 +85,23 @@ describe("findBrandLiterals", () => {
   it("returns [] for a dir that does not exist", () => {
     expect(findBrandLiterals(root, { dirs: ["nope"], allow: [] })).toEqual([]);
   });
+});
+
+it("checks the preview against the shared brand and still catches extra or stale literals", () => {
+  const bundle = "client/public/newhome/assets/index-fixture.js";
+  const fields = `{name:"${BRAND.name}",base:"Execution",suffix:".so",email:"${BRAND.contactEmail}"}`;
+  write(bundle, fields);
+  expect(findBrandLiterals(root)).toEqual([]);
+  expect(findNewBrandLiterals(root)).toEqual([]);
+  write(bundle, fields.replace(BRAND.contactEmail, "obsolete@example.org"));
+  expect(findNewBrandLiterals(root)).toHaveLength(1);
+  write(bundle, fields.replace("email:", `legal:"${BRAND.legalName}",email:`));
+  expect(findBrandLiterals(root)).toHaveLength(1);
+  expect(findNewBrandLiterals(root)).toHaveLength(1);
+  write(bundle, fields + '\n"GetVelocity"');
+  write("client/public/newhome/index.html", `<title>${BRAND.name} · Archived homepage design</title>\n<p>Execution.so</p>`);
+  expect(findBrandLiterals(root)).toHaveLength(1);
+  expect(findNewBrandLiterals(root)).toHaveLength(1);
 });
 
 describe("repository", () => {

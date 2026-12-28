@@ -87,11 +87,10 @@ describe("AuthPanel sign-in", () => {
     expect(main.getByRole("link", { name: /request access/i })).toHaveAttribute("href", "/waitlist");
   });
 
-  // fails_when=Cloud loses the Slack line or the drift report it sells
-  it.runIf(isCloud)("Cloud's side panel keeps the Slack line and the drift report", () => {
+  it.runIf(isCloud)("Cloud labels the sample goal and Slack conversation", () => {
     renderWithProviders(<AuthPanel mode="signup" />, { initialPath: "/signup" });
-    expect(screen.getByText("SLACK · #LEADERSHIP")).toBeInTheDocument();
-    expect(screen.getByText("Connect read-only. Read your first drift report.")).toBeInTheDocument();
+    expect(screen.getByText("SLACK · #PRODUCT")).toBeInTheDocument();
+    expect(screen.getByText("Example · Signup goal")).toBeInTheDocument();
   });
 
   it("the visible right-column title is the page h1, and it is the only one", () => {
@@ -180,7 +179,7 @@ describe("AuthPanel sign-up", () => {
     expect(window.location.href).toBe("/api/auth/google?invitation_code=ABC%20123");
   });
 
-  // fails_when=a self-hosted install still shows or demands the invitation code
+  // fails_when=a self-hosted install or Cloud with OPEN_SIGNUP=true still shows or demands the invitation code
   it("drops the invitation code when the server does not require one", async () => {
     fetchMock.mockResolvedValue({
       ok: true,
@@ -190,8 +189,41 @@ describe("AuthPanel sign-up", () => {
     await waitFor(() =>
       expect(screen.queryByPlaceholderText("Use the code we gave you")).not.toBeInTheDocument(),
     );
+    expect(within(screen.getByRole("main")).queryByText(/no code yet/i)).not.toBeInTheDocument();
+    expect(within(screen.getByRole("main")).queryByRole("link", { name: /request access/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /continue with github/i }));
     expect(window.location.href).toBe("/api/auth/github");
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
+    expect(window.location.href).toBe("/api/auth/google");
+  });
+
+  // fails_when=Cloud with OPEN_SIGNUP=true cannot submit email signup without an invitation code or skips Terms
+  it.runIf(isCloud)("submits email signup without an invitation code on Cloud when open, still requiring Terms", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ success: true, data: { invitationRequired: false, signupOpen: true } }),
+    });
+    renderWithProviders(<AuthPanel mode="signup" />, { initialPath: "/signup" });
+    await waitFor(() =>
+      expect(screen.queryByPlaceholderText("Use the code we gave you")).not.toBeInTheDocument(),
+    );
+    fireEvent.change(screen.getByPlaceholderText("Jordan Smith"), { target: { value: "Jordan Smith" } });
+    fireEvent.change(emailField(), { target: { value: "a@b.co" } });
+    fireEvent.change(passwordField("signup"), { target: { value: "hunter22" } });
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    expect(await screen.findByText(/accept the terms/i)).toBeInTheDocument();
+    expect(signup).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    await waitFor(() =>
+      expect(signup).toHaveBeenCalledWith({
+        email: "a@b.co",
+        password: "hunter22",
+        fullName: "Jordan Smith",
+        invitationCode: "",
+      }),
+    );
   });
 
   it("asks for the invitation code before OAuth when it is empty", async () => {

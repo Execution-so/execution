@@ -144,9 +144,18 @@ describe("self-host mode", () => {
       const config = getTierConfig(tier);
       expect(config.features).toEqual(free);
       expect(config.maxTeams).toBe(1);
+      expect(config.maxAgentMembers).toBe(1);
       expect(isTierFeatureEnabled(tier, "githubIntegration")).toBe(true);
       expect(isTierFeatureEnabled(tier, "strategyRooms")).toBe(false);
     }
+  });
+
+  // protects=decision 0015's limits (Sohaib, 2026-12-02); fails_when=Team stops allowing 5 agents or Free more than one
+  it("allows one agent member on Free, five on Team, any number above", () => {
+    expect(getTierConfig("free").maxAgentMembers).toBe(1);
+    expect(getTierConfig("pro").maxAgentMembers).toBe(5);
+    expect(getTierConfig("pro_plus").maxAgentMembers).toBe(-1);
+    expect(getTierConfig("enterprise").maxAgentMembers).toBe(-1);
   });
 
   // protects=the nightly jobs, which select their workspaces with tiersWithFeature;

@@ -2,6 +2,7 @@
  * New roadmap: pick one of the templates, name it, create it. Arrow keys
  * only move the selection (a radiogroup); nothing is sent until Create.
  */
+import { useAuth } from "@/context/AuthContext";
 import { useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { ROADMAP_NAME_MAX, ROADMAP_TEMPLATES } from "@shared/roadmaps";
@@ -42,7 +43,9 @@ function PickerBody({ create, onCancel }: { create: ReturnType<typeof useCreateR
   const [failed, setFailed] = useState(false);
   const radios = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const tpl = ROADMAP_TEMPLATES[index];
+  const single = useAuth().currentWorkspace?.maxTeams === 1;
+  const templates = ROADMAP_TEMPLATES.filter(t=>!single||t.id!=="timeline_team");
+  const tpl = templates[index] ?? templates[0];
   const text = roadmapCopy.templates[tpl.id];
   const name = typed ?? text.name;
   const trimmed = name.trim();
@@ -50,7 +53,7 @@ function PickerBody({ create, onCancel }: { create: ReturnType<typeof useCreateR
   const sketch = BOARD_SKETCH[tpl.viewType];
 
   const move = (to: number) => {
-    const next = (to + ROADMAP_TEMPLATES.length) % ROADMAP_TEMPLATES.length;
+    const next = (to + templates.length) % templates.length;
     setIndex(next);
     radios.current[next]?.focus();
   };
@@ -74,7 +77,7 @@ function PickerBody({ create, onCancel }: { create: ReturnType<typeof useCreateR
         <div>
           <div className="label mb-2" id="tpl-label">{copy.section}</div>
           <div role="radiogroup" aria-labelledby="tpl-label" className="flex flex-col gap-2">
-            {ROADMAP_TEMPLATES.map((t, i) => (
+            {templates.map((t, i) => (
               <button
                 key={t.id}
                 ref={(el) => {
@@ -159,7 +162,7 @@ function PickerBody({ create, onCancel }: { create: ReturnType<typeof useCreateR
         <button
           type="button"
           className="btn btn-ink min-h-11"
-          disabled={!trimmed}
+          disabled={!trimmed || create.isPending}
           aria-busy={create.isPending}
           onClick={submit}
         >

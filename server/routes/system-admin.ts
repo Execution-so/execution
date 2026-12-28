@@ -263,10 +263,15 @@ router.get("/workspaces", async (req: Request, res: Response) => {
         subscriptionTier: workspaces.subscriptionTier,
         monthlyTokenBudget: workspaces.monthlyTokenBudget,
         monthlyTokensUsed: workspaces.monthlyTokensUsed,
+        trialEndsAt: workspaces.trialEndsAt,
+        trialConverted: workspaces.trialConverted,
+        stripeSubscriptionStatus: workspaces.stripeSubscriptionStatus,
         createdAt: workspaces.createdAt,
       })
       .from(workspaces)
       .orderBy(desc(workspaces.createdAt));
+    const { isWorkspaceLocked } = await import("../lib/billing/trial-manager");
+    const { isSelfHosted } = await import("../lib/billing/tier-config");
 
     // Get member counts and owner info
     const enriched = await Promise.all(
@@ -290,8 +295,11 @@ router.get("/workspaces", async (req: Request, res: Response) => {
           ownerEmail = ownerUser?.email || null;
         }
 
+        const now = new Date();
         return {
           ...ws,
+          locked: isWorkspaceLocked(ws, now),
+          isTrialing: !isSelfHosted() && !!(ws.trialEndsAt && new Date(ws.trialEndsAt) > now && !ws.trialConverted),
           memberCount: members.length,
           ownerEmail,
           usagePercent: (ws.monthlyTokenBudget ?? 0) > 0
@@ -322,8 +330,11 @@ router.patch("/workspaces/:workspaceId/tier", async (req: Request, res: Response
       return res.status(400).json({ success: false, error: "Invalid tier. Must be: free, pro, pro_plus, or enterprise" });
     }
 
-    const { setWorkspaceTier } = await import("../lib/billing/trial-manager");
+    const { setWorkspaceTier, forgetEndedSubscription } = await import("../lib/billing/trial-manager");
     await setWorkspaceTier(workspaceId, tier);
+    // A hand conversion forgets a subscription that is not live, its status
+    // and its id, so a late or replayed Stripe event for it is ignored (D8, D15).
+    await forgetEndedSubscription(workspaceId);
 
     await createAuditLog({
       userId: req.user!.id,

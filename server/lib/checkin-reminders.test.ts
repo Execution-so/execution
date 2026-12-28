@@ -89,6 +89,22 @@ describe("runCheckinReminders monthly catch-up", () => {
     expect(S.updateLastDigestSent).toHaveBeenCalledWith("u1", "ws-a", "checkin_reminder");
   });
 
+  // protects=a locked workspace (trial ended unpaid) asks nobody to check in (D2);
+  // fails_when=the lock gate is dropped from the reminder loop.
+  it("sends nothing for a workspace whose trial ended unpaid", async () => {
+    freeze("2026-06-08T09:00:00Z");
+    S.getWorkspace.mockResolvedValue({
+      ...WORKSPACE,
+      subscriptionTier: "pro",
+      trialEndsAt: new Date("2026-06-01T00:00:00Z"),
+      trialConverted: false,
+    });
+
+    await runCheckinReminders();
+
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
   it("does not send a second reminder later the same period", () => {
     // A watermark already exists from earlier in June - inside the current
     // monthly period - so the catch-up gate must not fire again.

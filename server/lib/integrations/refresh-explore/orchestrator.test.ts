@@ -83,7 +83,7 @@ describe("R7 orchestrator: 2-consecutive-runs guard", () => {
       id: ws,
       name: "T",
       slug: `t-${ws.slice(-8)}`,
-      plan: "pro",
+      subscriptionTier: "pro_plus", plan: "pro_plus",
     } as any);
     await db.insert(integrations).values({
       id: integrationId,
@@ -94,6 +94,12 @@ describe("R7 orchestrator: 2-consecutive-runs guard", () => {
       status: "active",
     } as any);
     vi.clearAllMocks();
+  });
+
+  it("leaves expired workspaces alone even on a targeted refresh", async () => {
+    await db.update(workspaces).set({ trialEndsAt: new Date(0) }).where(eq(workspaces.id, ws));
+    await runRefreshExplore({ workspaceId: ws });
+    expect(probeLinear).not.toHaveBeenCalled();
   });
 
   // NOTE on mock scope: this suite uses `mockResolvedValue` (not …Once)
@@ -185,7 +191,7 @@ describe("R7 orchestrator: composio rows are re-checked with Composio, never the
     user = randomUUID();
     integrationId = randomUUID();
     await db.insert(users).values({ id: user, email: `${user}@t.com`, fullName: "T", status: "active" } as any);
-    await db.insert(workspaces).values({ id: ws, name: "T", slug: `t-${ws.slice(-8)}`, plan: "pro" } as any);
+    await db.insert(workspaces).values({ id: ws, name: "T", slug: `t-${ws.slice(-8)}`, subscriptionTier: "pro_plus", plan: "pro_plus" } as any);
     // A Composio-backed linear row: no native token, only the account id.
     await db.insert(integrations).values({
       id: integrationId,
@@ -276,7 +282,7 @@ describe("R7 orchestrator: composio rows are re-checked with Composio, never the
 
   it.runIf(isCloud)("runRefreshExplore({ workspaceId }) only touches that workspace", async () => {
     const otherWs = randomUUID();
-    await db.insert(workspaces).values({ id: otherWs, name: "O", slug: `o-${otherWs.slice(-8)}`, plan: "pro" } as any);
+    await db.insert(workspaces).values({ id: otherWs, name: "O", slug: `o-${otherWs.slice(-8)}`, subscriptionTier: "pro_plus", plan: "pro_plus" } as any);
     await db.insert(integrations).values({
       workspaceId: otherWs,
       integrationType: "notion",

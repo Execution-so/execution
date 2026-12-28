@@ -8,6 +8,7 @@ import { Link, useLocation } from "wouter";
 import { format } from "date-fns";
 import { MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
+import { usePersonalViews } from "@/hooks/use-roadmap-planning";
 import { useAuth } from "@/context/AuthContext";
 import { useDeleteRoadmap, useDuplicateRoadmap, useRoadmaps, type SavedRoadmap } from "@/hooks/use-roadmaps";
 import {
@@ -32,6 +33,7 @@ export default function Roadmaps() {
   const canEdit = !!currentWorkspace?.role && currentWorkspace.role !== "viewer";
   const [, setLocation] = useLocation();
   const q = useRoadmaps();
+  const {list}=usePersonalViews();
   const duplicate = useDuplicateRoadmap();
   const remove = useDeleteRoadmap();
   const [deleting, setDeleting] = useState<SavedRoadmap | null>(null);
@@ -44,7 +46,7 @@ export default function Roadmaps() {
 
   return (
     <div>
-      <header className="mb-6 flex items-end justify-between gap-4">
+      <header className="mb-4 flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="eyebrow mb-2">{copy.eyebrow}</div>
           <h1 ref={h1} tabIndex={-1}>
@@ -58,6 +60,23 @@ export default function Roadmaps() {
         )}
       </header>
 
+      <nav aria-label="Planning and personal views" className="flex flex-wrap gap-2 mb-5">
+        <Link href="/roadmap/planning" className="btn btn-line">
+          Priorities and milestones
+        </Link>
+        <Link href="/roadmap/default?mine=1" className="btn btn-line">
+          My work
+        </Link>
+        {list.data?.map((v) => (
+          <Link
+            key={v.id}
+            className="btn btn-line max-w-full truncate"
+            href={`/roadmap/${v.roadmapId}?personal=${v.id}`}
+          >
+            {v.name}
+          </Link>
+        ))}
+      </nav>
       <div data-testid="roadmaps-region" aria-busy={q.isLoading}>
         {q.isLoading && (
           <div className="card">
@@ -93,15 +112,22 @@ export default function Roadmaps() {
                 {rows.map((r) => (
                   <tr key={r.id} data-testid="roadmap-row">
                     <td className="p-0">
-                      <Link href={`/roadmap/${r.id}`} className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-3 font-medium text-(--ink-1)">
+                      <Link
+                        href={`/roadmap/${r.id}`}
+                        className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-3 font-medium text-(--ink-1)"
+                      >
                         {r.name}
                         {r.isBuiltIn && <span className="stamp stamp-quiet">{copy.builtIn}</span>}
                         {r.shared && <span className="stamp stamp-accent">{roadmapCopy.share.tag}</span>}
                       </Link>
                     </td>
                     <td className="px-4 py-3 text-(--ink-2)">{copy.views[r.viewType]}</td>
-                    <td className="hidden md:table-cell px-4 py-3 text-(--ink-2)">{r.viewType === "timeline" ? copy.groupBy[r.config.groupBy] : copy.none}</td>
-                    <td className="hidden md:table-cell px-4 py-3 text-(--ink-2)">{r.createdBy?.fullName ?? copy.none}</td>
+                    <td className="hidden md:table-cell px-4 py-3 text-(--ink-2)">
+                      {r.viewType === "timeline" ? copy.groupBy[r.config.groupBy] : copy.none}
+                    </td>
+                    <td className="hidden md:table-cell px-4 py-3 text-(--ink-2)">
+                      {r.createdBy?.fullName ?? copy.none}
+                    </td>
                     <td className="hidden md:table-cell px-4 py-3">
                       <span className="mono text-(length:--step--1)">{day(r.updatedAt)}</span>
                     </td>
@@ -109,7 +135,11 @@ export default function Roadmaps() {
                       <td className="px-2 py-1 text-right">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <button type="button" className="btn btn-line btn-sm min-h-11 min-w-11" aria-label={roadmapCopy.rowMenu.open}>
+                            <button
+                              type="button"
+                              className="btn btn-line btn-sm min-h-11 min-w-11"
+                              aria-label={roadmapCopy.rowMenu.open}
+                            >
                               <MoreHorizontal size={16} aria-hidden />
                             </button>
                           </DropdownMenuTrigger>
@@ -129,7 +159,9 @@ export default function Roadmaps() {
                               {roadmapCopy.rowMenu.duplicate}
                             </DropdownMenuItem>
                             {!r.isBuiltIn && (
-                              <DropdownMenuItem onSelect={() => setDeleting(r)}>{roadmapCopy.rowMenu.delete}</DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setDeleting(r)}>
+                                {roadmapCopy.rowMenu.delete}
+                              </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -141,7 +173,12 @@ export default function Roadmaps() {
             </table>
             {q.hasNextPage && (
               <div className="p-4">
-                <button type="button" className="btn btn-line" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage().then((r) => r.isError && toast.error(copy.error))}>
+                <button
+                  type="button"
+                  className="btn btn-line"
+                  disabled={q.isFetchingNextPage}
+                  onClick={() => q.fetchNextPage().then((r) => r.isError && toast.error(copy.error))}
+                >
                   {copy.showMore}
                 </button>
               </div>

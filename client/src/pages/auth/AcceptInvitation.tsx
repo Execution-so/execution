@@ -194,7 +194,7 @@ export default function AcceptInvitation() {
   );
 
   return (
-    <PublicShell navLinks={[]}>
+    <PublicShell>
       <AuthFrame side={<LoginSide mode="signup" />}>
         <span className="eyebrow">Invitation</span>
 
@@ -221,10 +221,11 @@ export default function AcceptInvitation() {
 
         {status === "error" && (
           <>
-            <h1 className="display text-(length:--step-4) mt-4">Something went wrong</h1>
+            <h1 className="display text-(length:--step-4) mt-4">We couldn’t open this invitation</h1>
             <div role="alert" className="alert-drift mt-5">
               {errorMsg}
             </div>
+            <p className="caption mt-3">Check the link in your email or ask the person who invited you for a new one.</p>
             <button
               type="button"
               onClick={() => setLocation("/")}

@@ -62,6 +62,13 @@ vi.mock("../storage", () => ({
   deleteMapping: vi.fn(),
 }));
 
+// ---- The trial end lock read: open unless a test says otherwise ---------------
+const lockRead = vi.hoisted(() => ({ locked: vi.fn(async (_id: string) => false) }));
+vi.mock("../lib/billing/trial-manager", async (orig) => ({
+  ...(await orig<typeof import("../lib/billing/trial-manager")>()),
+  isWorkspaceIdLocked: (id: string) => lockRead.locked(id),
+}));
+
 // ---- Mock DB (not used in these paths, but imported at module level) ----------
 vi.mock("../db", () => ({
   db: { select: vi.fn(), transaction: vi.fn() },
@@ -292,6 +299,17 @@ describe("github-app callback — returnTo redirect", () => {
 
     expect(res._redirectTo).toMatch(/^\/onboarding\?github=installed/);
     expect(res._redirectTo).not.toMatch(/^\/integrations/);
+  });
+
+  // protects=a locked workspace connects nothing new (D7); fails_when=the callback skips the lock and stores the installation.
+  it("redirects with trial_ended and stores nothing for a locked workspace", async () => {
+    lockRead.locked.mockResolvedValueOnce(true);
+    const handler = getCallbackHandler();
+    const state = buildState({ workspaceId: "ws-1", userId: "user-1", returnTo: "/onboarding", ts: Date.now() });
+    const res = makeRes();
+    await handler(makeReq({ query: { installation_id: "42", setup_action: "install", state } }), res as Response);
+    expect(res._redirectTo).toBe("/integrations?github=error&reason=trial_ended");
+    expect(upsertGithubInstallation).not.toHaveBeenCalled();
   });
 
   it("C7: redirects with an error, not github=installed, when the installation is bound to another workspace", async () => {
