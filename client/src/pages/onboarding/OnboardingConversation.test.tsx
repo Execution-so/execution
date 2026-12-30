@@ -32,8 +32,6 @@ function renderConversation(over: Partial<Parameters<typeof OnboardingConversati
     <OnboardingConversation
       messages={[]}
       extractedState={baseState}
-      questionNumber={4}
-      totalQuestions={9}
       inputValue=""
       onInputChange={vi.fn()}
       onSend={vi.fn()}
@@ -47,18 +45,17 @@ function renderConversation(over: Partial<Parameters<typeof OnboardingConversati
 
 describe("OnboardingConversation", () => {
   it("renders all nine Strategy Profile labels in order", () => {
-    renderConversation({ extractedState: empty, questionNumber: 1 });
+    renderConversation({ extractedState: empty });
     ["Your role", "OKRs for", "Company", "Stage", "Headcount", "Team structure", "Annual goals", "Challenges", "Cadence"]
-      .forEach((label) => expect(screen.getByText(label)).toBeInTheDocument());
+      .forEach((label) => expect(screen.getAllByText(label)).toHaveLength(2));
   });
 
   it("marks fields as filled when extractedState has values", () => {
     renderConversation({
       extractedState: { ...empty, companyDescription: "Marketplace", headcount: 12 },
-      questionNumber: 3,
     });
-    expect(screen.getByText("Marketplace")).toBeInTheDocument();
-    expect(screen.getByText("12 people")).toBeInTheDocument();
+    expect(screen.getAllByText("Marketplace")).toHaveLength(2);
+    expect(screen.getAllByText("12 people")).toHaveLength(2);
   });
 
   it("renders quick-reply chips and fires onChipClick when clicked", () => {
@@ -66,7 +63,6 @@ describe("OnboardingConversation", () => {
     renderConversation({
       messages: [{ id: "m1", role: "assistant", content: "Q1?", timestamp: new Date() }],
       extractedState: empty,
-      questionNumber: 1,
       chips: [{ label: "Marketplace" }, { label: "B2B SaaS" }],
       onChipClick,
     });
@@ -75,12 +71,12 @@ describe("OnboardingConversation", () => {
   });
 
   it("does NOT render the 'Skip setup' button", () => {
-    renderConversation({ extractedState: empty, questionNumber: 1 });
+    renderConversation({ extractedState: empty });
     expect(screen.queryByText(/skip setup/i)).toBeNull();
   });
 
   it("disables the send button when inputValue is empty", () => {
-    renderConversation({ extractedState: empty, questionNumber: 1, inputValue: "" });
+    renderConversation({ extractedState: empty, inputValue: "" });
     const sendBtn = screen.getByRole("button", { name: /send/i });
     expect(sendBtn).toBeDisabled();
   });
@@ -90,7 +86,7 @@ describe("OnboardingConversation", () => {
   // `.btn-sm` and friends to 44px, not the bare default size. Send is the
   // primary composer action, so it needs the same touch-target floor.
   it("keeps the send button at a 44px touch target on coarse-pointer devices", () => {
-    renderConversation({ extractedState: empty, questionNumber: 1, inputValue: "hi" });
+    renderConversation({ extractedState: empty, inputValue: "hi" });
     const sendBtn = screen.getByRole("button", { name: /send/i });
     expect(sendBtn.className).toContain("[@media(pointer:coarse)]:min-h-11");
   });
@@ -162,7 +158,7 @@ describe("OnboardingConversation — progress bar", () => {
   });
 
   it("renders an empty fill at 0% when nothing is captured", () => {
-    renderConversation({ extractedState: empty, questionNumber: 1 });
+    renderConversation({ extractedState: empty });
     const bar = screen.getByRole("progressbar");
     expect(bar).toHaveAttribute("aria-valuenow", "0");
     expect(bar).toHaveAttribute("aria-valuetext", "0 of 9 captured");
@@ -190,14 +186,14 @@ describe("OnboardingConversation, sample data (self-hosted installs)", () => {
 describe("OnboardingConversation, quick start (every edition)", () => {
   it("offers the way in with no interview, with or without sample data beside it", () => {
     const { unmount } = renderConversation();
-    expect(screen.getByRole("link", { name: "Start with three Key Results" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Start with one to three Key Results" })).toHaveAttribute(
       "href",
       "/onboarding/goals",
     );
     unmount();
 
     renderConversation({ onUseSampleData: vi.fn() });
-    expect(screen.getByRole("link", { name: "Start with three Key Results" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Start with one to three Key Results" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start with sample data" })).toBeInTheDocument();
   });
 });

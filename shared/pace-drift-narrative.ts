@@ -114,6 +114,7 @@ export type DerivedActionStatus =
       status: "pending" | "captured";
       decisionId?: string;
       capturedAt?: string;
+      planId?: string;
     }
   | { type: "CAPTURE_DECISION"; status: "failed"; errorCode?: string };
 

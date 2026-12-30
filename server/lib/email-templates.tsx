@@ -654,7 +654,7 @@ function TrialEndEmail({
               <>
                 <Text style={baseStyle.text}>
                   Your {TIER_NAMES.pro} trial for <strong style={{ color: "#1C1A17" }}>{workspaceName}</strong> ends on{" "}
-                  <strong style={{ color: "#1C1A17" }}>{endDateLabel}</strong>. Without a paid plan, sync stops and the workspace stays read-only for 90 days before deletion. To keep working, choose{" "}
+                  <strong style={{ color: "#1C1A17" }}>{endDateLabel}</strong>. Without a paid plan, sync stops and the workspace stays read-only for at least 90 days before it may be deleted. To keep working, choose{" "}
                   {TIER_NAMES.pro} or {TIER_NAMES.pro_plus}.
                 </Text>
                 {carriesRemainingTrial && (
@@ -666,7 +666,7 @@ function TrialEndEmail({
             ) : (
               <Text style={baseStyle.text}>
                 Your {TIER_NAMES.pro} trial for <strong style={{ color: "#1C1A17" }}>{workspaceName}</strong> ended on{" "}
-                <strong style={{ color: "#1C1A17" }}>{endDateLabel}</strong>. Sync and Pace are paused. Your workspace stays read-only for 90 days before deletion. To keep working, choose {TIER_NAMES.pro} or {TIER_NAMES.pro_plus}.
+                <strong style={{ color: "#1C1A17" }}>{endDateLabel}</strong>. Sync and Pace are paused. Your workspace stays read-only for at least 90 days before it may be deleted. To keep working, choose {TIER_NAMES.pro} or {TIER_NAMES.pro_plus}.
               </Text>
             )}
             <Section style={{ textAlign: "center", margin: "24px 0" }}>

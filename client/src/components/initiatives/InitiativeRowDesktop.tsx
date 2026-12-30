@@ -130,6 +130,7 @@ export function InitiativeRowDesktop({ initiative, team, drift, onClick }: Initi
             </Pill>
           )}
         </div>
+        {pct >= 100 && statusKey !== "completed" && statusKey !== "cancelled" && <p className="caption">Work reached 100%. Update the initiative status manually.</p>}
         {drift && <InitiativeDriftReason claim={drift} />}
         {initiative.description && (
           <div

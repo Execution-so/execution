@@ -74,6 +74,8 @@ const signupSchema = z.object({
   invitationCode: z.string().optional(), // checked by isValidInvitationCode; skipped on self-host or OPEN_SIGNUP=true
 });
 
+const logoutSchema = z.object({ refreshToken: z.string().optional() });
+
 const loginSchema = z.object({
   email: z.string().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
@@ -367,20 +369,20 @@ router.post("/login", loginLimiter, loginEmailLimiter, async (req: Request, res:
  */
 router.post("/logout", requireAuth, async (req: Request, res: Response) => {
   try {
-    const refreshToken = req.body.refreshToken;
-
-    // Remove refresh token if provided (hash before lookup)
+    // Cookie-only clients can log out without sending a JSON body.
+    const body = logoutSchema.safeParse(req.body ?? {});
+    if (!body.success) return res.status(400).json({ success: false, error: "Invalid logout request" });
+    const { refreshToken } = body.data;
     if (refreshToken) {
-      await db.delete(refreshTokens).where(eq(refreshTokens.token, hashRefreshToken(refreshToken)));
+      await db.delete(refreshTokens).where(and(
+        eq(refreshTokens.userId, req.user!.id),
+        eq(refreshTokens.token, hashRefreshToken(refreshToken)),
+      ));
     }
 
-    // Destroy session
-    req.session.destroy((err) => {
-      if (err) {
-        console.error("Session destroy error:", err);
-      }
+    await new Promise<void>((resolve, reject) => {
+      req.session.destroy((err) => err ? reject(err) : resolve());
     });
-
     res.json({ success: true });
   } catch (error) {
     console.error("Logout error:", error);

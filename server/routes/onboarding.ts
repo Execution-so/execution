@@ -1,3 +1,6 @@
+import { findPulseConversation, getPulseMessages } from "../storage";
+import { getPriorOnboardingState } from "../lib/pace/onboarding-state";
+import type { OnboardingDraftSummary } from "@shared/onboarding";
 import { Router } from "express";
 import { z } from "zod";
 import { requireAuth, requireWorkspace, requireEditor, requireOwner } from "../middleware/auth";
@@ -29,6 +32,29 @@ const router = Router();
 router.get("/draft", requireAuth, requireWorkspace, async (req, res) => {
   try {
     const draft = await getDraftOnboardingPlanForWorkspace(req.workspaceId!);
+    // Only the signed-in creator's interview. Never expose raw message metadata.
+    if (req.query?.resume === "1") {
+      const conversation = await findPulseConversation(req.workspaceId!, req.user!.id, "onboarding");
+      if (conversation) {
+        const rows = (await getPulseMessages(conversation.id, { limit: 500 })).reverse();
+        const last = rows.findLast(row => row.role === "assistant" && row.metadata && "onboardingState" in Object(row.metadata));
+        const review = rows.map(row => (row.metadata as { review?: OnboardingDraftSummary } | null)?.review)
+          .findLast(r => r && r.planId === draft?.planId);
+        if (draft && review) {
+          draft.insight = review.insight;
+          draft.changes = review.changes;
+          const quotes = new Map(review.objectives.flatMap(o => o.keyResults.map(k => [k.id, k.targetQuote] as const)));
+          for (const obj of draft.objectives) for (const kr of obj.keyResults) kr.targetQuote = quotes.get(kr.id);
+        }
+        return res.json({ success: true, data: { draft, resume: {
+          conversationId: conversation.id,
+          extractedState: getPriorOnboardingState(rows),
+          complete: Boolean((last?.metadata as { isComplete?: boolean })?.isComplete),
+          messages: rows.filter(m => m.role === "user" || m.role === "assistant")
+            .map(({ id, role, content, createdAt }) => ({ id, role, content, timestamp: createdAt })),
+        } } });
+      }
+    }
     res.json({ success: true, data: { draft } });
   } catch (err) {
     console.error("[onboarding/draft GET] error:", err);

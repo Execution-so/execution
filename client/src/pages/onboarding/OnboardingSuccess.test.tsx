@@ -68,7 +68,7 @@ describe("OnboardingSuccess — count-aware grid", () => {
 
   it("tells the user the draft is editable later from Plans (design partner #8)", () => {
     render(<OnboardingSuccess {...baseProps} draft={makeDraft(3)} />);
-    expect(screen.getByTestId("draft-editable-hint")).toHaveTextContent(/edit any objective/i);
+    expect(screen.getByTestId("draft-editable-hint")).toHaveTextContent(/edit Objectives and Key Results later in Plans/i);
   });
 
   it("renders 3 objectives in a row", () => {

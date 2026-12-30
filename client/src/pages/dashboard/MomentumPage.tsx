@@ -51,7 +51,7 @@ const ACTIVITY_NOUN: Record<HeatmapRowName, [string, string]> = {
 };
 import { useStrategyCommits } from "@/hooks/use-strategy-commits";
 import { useWorkspaceIntegrations } from "@/hooks/use-integrations";
-import { useGithubInstallation } from "@/hooks/use-github-app";
+import { useGithubInstallation, usePullRequests } from "@/hooks/use-github-app";
 import { useTeamDashboardBreakdown, usePlans, usePlanInitiativeCounts } from "@/hooks/use-api";
 import { useRecentCheckins } from "@/hooks/use-recent-checkins";
 import {
@@ -128,6 +128,28 @@ function LoadingShell() {
 
 /* ─── Empty branch ──────────────────────────────────────────────────── */
 
+// Read the same saved mappings as Pull Requests without triggering a GitHub sync.
+function SavedGoals({ planId }: { planId: string }) {
+  const { data } = usePullRequests();
+  const goals = data?.keyResults.filter(kr => kr.planId === planId).slice(0, 3);
+  if (!goals?.length) return null;
+  return (
+    <ul className="space-y-2 pl-4 py-1">
+      {goals.map(kr => {
+        const pr = data?.pullRequests.find(item => item.keyResultId === kr.id);
+        return (
+          <li key={kr.id} className="break-words">
+            <Link href={"/plans/" + planId + "?kr=" + kr.id} className="underline">{kr.title}</Link>
+            {pr && <Link className="block caption underline" href="/commit-mappings">
+              {pr.repo}#{pr.number} {pr.title}
+            </Link>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 interface MomentumEmptyProps {
   workspaceId: string;
   /** "Skip for now" on the checklist. Left out: the checklist offers no skip. */
@@ -175,7 +197,7 @@ export function MomentumEmpty({ workspaceId, onSkip }: MomentumEmptyProps) {
       name: "GitHub",
       sub: "Repos & PRs",
       why: driftRadar
-        ? "Powers Execution Drift and Momentum Drift via PR cadence."
+        ? "Shows which goals have recent pull requests."
         : "Merged PRs show which initiatives are moving.",
       status: githubInstallation ? "connected" : "not_connected",
     },
@@ -183,7 +205,7 @@ export function MomentumEmpty({ workspaceId, onSkip }: MomentumEmptyProps) {
       id: "slack",
       name: "Slack",
       sub: "Conversations & channels",
-      why: "Required for Focus Drift. Pace tags chat messages to topics.",
+      why: "Receive updates about work in Slack.",
       status: integrationsByType.get("slack") ?? "not_connected",
     },
     {
@@ -252,12 +274,22 @@ export function MomentumEmpty({ workspaceId, onSkip }: MomentumEmptyProps) {
   // onto that <h2> (see SetupStateHero.tsx) so onboarding still finds it.
   return (
     <div data-testid="momentum-empty" className="space-y-6 pb-24">
+      {hasAnyPlan && <section className="card p-4">
+        <h2 className="eyebrow mb-2">Your plans</h2>
+        {(plansResp?.plans ?? []).slice(0, 3).map(plan => (
+          <div key={plan.id}>
+            <Link className="block underline py-1" href={"/plans/" + plan.id}>{plan.name}</Link>
+            <SavedGoals planId={plan.id} />
+          </div>
+        ))}
+        {githubInstallation && <Link className="btn btn-line btn-sm mt-2" href="/commit-mappings">Review pull requests</Link>}
+      </section>}
       <SetupStateHero
         workspaceId={workspaceId}
         onReviewDrafts={() => setLocation("/plans")}
         onCreateTeam={() => setLocation("/settings?section=teams")}
         onInviteTeammates={() => setLocation("/settings?section=team-members")}
-        onConnectTools={() => setLocation("/settings?section=integrations")}
+        onConnectTools={() => setLocation("/integrations")}
         onSkip={onSkip}
         driftRadar={driftRadar}
       />
@@ -292,8 +324,8 @@ export function MomentumEmpty({ workspaceId, onSkip }: MomentumEmptyProps) {
             sub={i.sub}
             why={i.why}
             status={i.status}
-            onConnectClick={() => setLocation("/settings?section=integrations")}
-            onConfigureClick={() => setLocation("/settings?section=integrations")}
+            onConnectClick={() => setLocation("/integrations")}
+            onConfigureClick={() => setLocation("/integrations")}
           />
         ))}
       </section>
@@ -303,8 +335,8 @@ export function MomentumEmpty({ workspaceId, onSkip }: MomentumEmptyProps) {
           overlapping, illegible card at 390 (Task 19, screenshot pass). */}
       {driftRadar && (
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3.5">
-        <InsightsSkeletonCard />
-        <DriftSignalsExplainer />
+        <InsightsSkeletonCard connected={integrations.some(i => i.status === "connected")} />
+        <DriftSignalsExplainer full={features?.driftRadarFull === true} />
       </div>
       )}
     </div>
@@ -365,8 +397,7 @@ export function MomentumPopulated({
   }, [compositeFindings]);
 
   // Drift signals breakdown: average each per-signal score across composite findings,
-  // skipping `focus` rows that come back null (workspaces without Slack don't
-  // contribute a focus signal). Weights mirror the default model from
+  // skipping unavailable readings. Weights mirror the default model from
   // `server/lib/drift-radar/score-computer.ts` - execution 30 / momentum 25 /
   // focus 20 / goal 15 / ownerEngagement 10.
   const driftSignals = useMemo<DriftSignal[]>(() => {
@@ -388,11 +419,11 @@ export function MomentumPopulated({
     const owner = avg("ownerEngagement");
     const focus = avg("focus");
     const out: DriftSignal[] = [
-      { name: "Execution", weight: 30, score: execution ?? 0 },
-      { name: "Momentum", weight: 25, score: momentum ?? 0 },
+      { name: "Check-ins", weight: 30, score: execution ?? 0 },
+      { name: "Slowdown", weight: 25, score: momentum ?? 0 },
       { name: "Focus", weight: 20, score: focus ?? 0 },
-      { name: "Goal alignment", weight: 15, score: goal ?? 0 },
-      { name: "Owner engagement", weight: 10, score: owner ?? 0 },
+      { name: "Schedule", weight: 15, score: goal ?? 0 },
+      { name: "Inactivity", weight: 10, score: owner ?? 0 },
     ];
     return out;
   }, [compositeFindings]);

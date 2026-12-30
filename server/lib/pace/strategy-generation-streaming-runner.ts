@@ -1,5 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { AI_MODELS } from "../ai-models";
+import { AI_MODELS, usesAdaptiveSonnet } from "../ai-models";
 import {
   STRATEGY_GENERATION_TOOL,
   STRATEGY_GENERATION_SYSTEM_PROMPT,
@@ -100,7 +100,7 @@ export async function runStrategyGenerationStreaming(
     {
       model: modelId,
       max_tokens: getMaxTokens(thinkingBudget),
-      thinking: { type: "enabled", budget_tokens: thinkingBudget },
+      ...(usesAdaptiveSonnet(modelId) ? {} : { thinking: { type: "enabled" as const, budget_tokens: thinkingBudget } }),
       // MUST be "auto" — forced tool_choice is rejected when thinking is enabled.
       tool_choice: { type: "auto" },
       tools: [STRATEGY_GENERATION_TOOL],

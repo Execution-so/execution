@@ -424,7 +424,7 @@ describe("Tasks filters and views", () => {
     renderPage();
     await within(column("todo")).findByRole("link", { name: "Fix invite" });
     for (const l of [copy.team, copy.filters.assignee, copy.filters.cycle, copy.filters.initiative]) {
-      expect(screen.getByLabelText(l)).toBeVisible();
+      expect(screen.getByRole("combobox", { name: l })).toBeVisible();
     }
   });
 
@@ -432,9 +432,33 @@ describe("Tasks filters and views", () => {
   it("changing a filter updates the query string", async () => {
     const user = renderPage();
     await within(column("todo")).findByRole("link", { name: "Fix invite" });
-    await screen.findByRole("option", { name: "Rita Ko" });
-    await user.selectOptions(screen.getByLabelText(copy.filters.assignee), "u2");
-    await waitFor(() => expect(search()).toContain("assignee=u2"));
+    const pick = async (name: string, option: string) => {
+      await user.click(screen.getByRole("combobox", { name }));
+      await user.click(await screen.findByRole("option", { name: option }));
+    };
+    await pick(copy.filters.assignee, "Rita Ko");
+    await pick(copy.filters.cycle, "Cycle 14");
+    await pick(copy.filters.initiative, "SSO rollout");
+    expect(search()).toBe("assignee=u2&cycle=c14&initiative=i1");
+    await pick(copy.filters.cycle, "Current");
+    await pick(copy.filters.initiative, "Any initiative");
+    await pick(copy.filters.assignee, "Anyone");
+    expect(search()).toBe("");
+    await pick(copy.filters.cycle, "No cycle");
+    await pick(copy.filters.initiative, "No initiative");
+    expect(search()).toBe("cycle=none&initiative=none");
+    await pick(copy.team, "Company");
+    expect(search()).toBe("team=t0");
+    expect(screen.queryByRole("combobox", { name: copy.filters.cycle })).toBeNull();
+  });
+
+  it("keeps the new-task shortcut out of filter typeahead", async () => {
+    const user = renderPage();
+    await within(column("todo")).findByRole("link", { name: "Fix invite" });
+    screen.getByRole("combobox", { name: copy.team }).focus();
+    await user.keyboard("c");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(search()).toBe("team=t0"));
   });
 
   // DD5. fails_when=the view is not remembered or a phone opens the board first
@@ -502,6 +526,47 @@ describe("New task", () => {
     expect(posts[0]).toMatchObject({ teamId: "t1", title: "First" });
     await waitFor(() => expect(within(dialog).getByLabelText(copy.dialog.taskTitle)).toHaveValue(""));
     expect(screen.getByRole("dialog", { name: copy.dialog.title })).toBeInTheDocument();
+  });
+
+  it("submits the selected task properties and distinguishes automatic placement from no cycle", async () => {
+    const user = renderPage();
+    await within(column("todo")).findByRole("link", { name: "Fix invite" });
+    await user.click(screen.getByRole("button", { name: copy.newTask }));
+    const form = within(await screen.findByRole("dialog", { name: copy.dialog.title }));
+    const pick = async (label: string, option: string) => {
+      const trigger = form.getByRole("combobox", { name: label });
+      await user.click(trigger);
+      await user.click(await screen.findByRole("option", { name: option }));
+      expect(trigger).toHaveTextContent(option);
+    };
+    const submit = async (title: string) => {
+      await user.type(form.getByLabelText(copy.dialog.taskTitle), title);
+      await user.click(form.getByRole("button", { name: copy.dialog.create }));
+      await waitFor(() => expect(form.getByLabelText(copy.dialog.taskTitle)).toHaveValue(""));
+    };
+
+    await user.click(form.getByLabelText(copy.dialog.createMore));
+    await pick(copy.dialog.status, "In progress");
+    await pick(copy.dialog.priority, "High");
+    await pick(copy.dialog.assignee, "Rita Ko");
+    await pick(copy.dialog.initiative, "SSO rollout");
+    await pick(copy.dialog.cycle, "Cycle 14");
+    await submit("Assigned");
+    expect(posts[0]).toMatchObject({
+      status: "in_progress", priority: "high", assigneeId: "u2", initiativeId: "i1", cycleId: "c14",
+    });
+
+    await pick(copy.dialog.assignee, copy.dialog.nobody);
+    await pick(copy.dialog.initiative, copy.dialog.noInitiative);
+    await pick(copy.dialog.cycle, copy.filters.noCycle);
+    await submit("Unscheduled");
+    expect(posts[1]).toMatchObject({ status: "in_progress", priority: "high", cycleId: null });
+    expect(posts[1]).not.toHaveProperty("assigneeId");
+    expect(posts[1]).not.toHaveProperty("initiativeId");
+
+    await pick(copy.dialog.cycle, copy.dialog.cycleAuto);
+    await submit("Automatic");
+    expect(posts[2]).not.toHaveProperty("cycleId");
   });
 
   // DD2. fails_when=a failed create loses the typed title or closes the dialog

@@ -79,7 +79,7 @@ const STEPS: SetupStepDef[] = [
   {
     key: "connectedTools",
     title: "Connect your tools",
-    sub: "GitHub, Slack and Linear/Jira power 4 of the 5 drift signals. We'll backfill the last 30 days when you connect.",
+    sub: "Connect GitHub, Linear or Jira to see work alongside your goals.",
     cta: "Connect",
   },
 ];
@@ -354,26 +354,13 @@ export function SetupStateHero({
           className="flex flex-col gap-3 md:mt-6"
         >
           <PaceSays label="PACE'S TIP">
-            {tip ?? (!driftRadar ? (
-              <span>
-                Start with GitHub: merged PRs are the quickest way for me to see
-                which initiatives are actually moving.
-              </span>
-            ) : (
-              <span>
-                Connect Slack first: most teams only need 35 messages tagged
-                before{" "}
-                <strong className="text-(--ed-accent) font-medium">
-                  Focus Drift
-                </strong>{" "}
-                activates. GitHub is the heaviest lifter for execution and
-                momentum signals.
-              </span>
-            ))}
+            {tip ?? (setupState.connectedTools
+              ? "Open a Key Result and link the work that moves it forward."
+              : "Connect a tool when you’re ready, or add work directly to your plan.")}
           </PaceSays>
           <p className="caption flex items-center gap-2">
             Stuck? Ask Pace anything.
-            <kbd className="stamp stamp-quiet">⌘ K</kbd>
+            <kbd className="stamp stamp-quiet max-md:hidden">⌘ K</kbd>
           </p>
         </div>
       </div>

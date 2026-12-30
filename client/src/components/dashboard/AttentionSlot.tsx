@@ -210,7 +210,7 @@ export function AttentionSlot({ slotKey }: { slotKey: string }) {
           : isError
             ? "Failed to load"
             : data.count === 0
-              ? "All clear"
+              ? slotKey === "on_track_krs" ? "No Key Results on track yet" : slotKey === "shipped_this_week" ? "Nothing shipped this week" : "All clear"
               : definition.renderPreview(data.topItem)}
       </div>
       <Link href={definition.routeOnSeeAll}>

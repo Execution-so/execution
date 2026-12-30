@@ -31,6 +31,8 @@ vi.mock("../middleware/auth", async (importOriginal) => ({
 }));
 
 const storageMocks = vi.hoisted(() => ({
+  findPulseConversation: vi.fn(),
+  getPulseMessages: vi.fn(),
   getDraftOnboardingPlanForWorkspace: vi.fn(),
   deleteOnboardingDraftPlan: vi.fn(),
   createAuditLog: vi.fn(),
@@ -144,6 +146,24 @@ describe("GET /api/onboarding/draft", () => {
   beforeEach(() => {
     Object.values(storageMocks).forEach((fn) => fn.mockReset());
     dbMocks.transaction.mockReset();
+  });
+
+  it("resumes only the caller's interview and restores the matching rationale without private metadata", async () => {
+    storageMocks.getDraftOnboardingPlanForWorkspace.mockResolvedValue({ planId: "plan", insight: "", objectives: [] });
+    storageMocks.findPulseConversation.mockResolvedValue({ id: "conversation" });
+    storageMocks.getPulseMessages.mockResolvedValue([
+      { role: "assistant", content: "Draft", metadata: { review: { planId: "plan", insight: "Evidence", objectives: [] } } },
+      { role: "assistant", content: "Next", metadata: { onboardingState: { headcount: 24 } } },
+      { role: "user", content: "24 people", metadata: { website: "private excerpt" } },
+    ]);
+    const res = makeRes();
+    await runHandlerStack(findHandlers("get", "/draft"), { headers: {}, query: { resume: "1" } }, res);
+    const data = snapshotRes(res).json.data;
+    expect(storageMocks.findPulseConversation).toHaveBeenCalledWith("ws-1", "user-1", "onboarding");
+    expect(data.resume.extractedState.headcount).toBe(24);
+    expect(data.resume.messages[0].content).toBe("24 people");
+    expect(JSON.stringify(data)).not.toContain("private excerpt");
+    expect(data.draft.insight).toBe("Evidence");
   });
 
   it("returns the draft when one exists", async () => {

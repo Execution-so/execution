@@ -84,9 +84,7 @@ export function CatalogTile({ entry, canConnect, onConnect, isConnecting = false
           style={{
             fontWeight: 600,
             color: tokens.fg[1],
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
+            overflowWrap: "anywhere",
             minWidth: 0,
           }}
         >

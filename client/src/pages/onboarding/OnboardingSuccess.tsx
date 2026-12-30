@@ -151,17 +151,15 @@ export function OnboardingSuccess({
               teamName={draft.teamScope?.teamName ?? null}
             />
 
-            {/* Pace insight gradient card - only render when insight is non-empty.
-              On rehydration after tab-close the insight is "" (not stored on plan
-              per spec section "Storage helper"; persisting it is a Phase 2.5
-              follow-up). On the first paint after generation, the orchestrator
-              seeds the draft cache from the stream's complete event so insight is
-              populated. After cache eviction or refresh, the gradient card is
-              cleanly hidden. */}
+            {draft.changes?.length ? <div className="mb-4" role="status">
+              <p className="eyebrow">What changed</p>
+              <ul>{draft.changes.map((change, i) => <li key={i}>{change}</li>)}</ul>
+            </div> : null}
+            <p className="caption mb-3">Review targets for this plan period. Pace suggestions are estimates. Possible causes are hypotheses to test.</p>
             {draft.insight && (
               <div className="pacecard mb-4.5">
                 <p className="eyebrow">
-                  Pace&apos;s strategic call · why this shape
+                  {draft.changes?.length ? "Original rationale before your edits" : "Pace’s strategic call · why this shape"}
                 </p>
                 <p className="mt-1.5 font-medium text-(length:--step-0)">
                   {draft.insight}

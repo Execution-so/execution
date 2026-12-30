@@ -1,4 +1,5 @@
 import { format } from "date-fns";
+import { SignalBars } from "@/components/initiatives/SignalBars";
 import { Activity } from "lucide-react";
 import {
   Popover,
@@ -18,24 +19,6 @@ interface Props {
   initiativeId: string;
 }
 
-const SIGNAL_LABELS: Record<keyof DriftBreakdown, string> = {
-  execution: "Execution",
-  momentum: "Momentum",
-  goal: "Goal alignment",
-  ownerEngagement: "Owner engagement",
-  focus: "Focus",
-  // effectiveWeights isn't a signal - type-level filler so the keyof works
-  effectiveWeights: "",
-} as const;
-
-const SIGNAL_ORDER: Array<keyof DriftBreakdown> = [
-  "execution",
-  "momentum",
-  "goal",
-  "ownerEngagement",
-  "focus",
-];
-
 function pillToneFor(severity: DriftFinding["severity"]) {
   if (severity === "high")
     return { bg: tokens.status.tonalBg.red, fg: tokens.status.errorLight, border: tokens.status.tonalBorder.red };
@@ -44,17 +27,13 @@ function pillToneFor(severity: DriftFinding["severity"]) {
   return { bg: tokens.bg.subtle, fg: tokens.fg[4], border: tokens.border.default };
 }
 
-function barColorFor(score: number) {
-  if (score >= 70) return tokens.status.errorLight;
-  if (score >= 40) return tokens.status.warningLight;
-  return tokens.fg[4];
-}
-
 export function InitiativeDriftPill({ workspaceId, initiativeId }: Props) {
   const { data: finding } = useInitiativeDriftFinding(workspaceId, initiativeId);
   if (!finding) return null;
 
-  const score = Math.round(Number(finding.driftScore));
+  const score = (finding.signalBreakdown as DriftBreakdown).version === 2
+    ? Number(finding.driftScore)
+    : Math.round(Number(finding.driftScore));
   const tone = pillToneFor(finding.severity);
   // CS-signals chapter: customer_signal findings use CsDriftBreakdown (no 5-axis
   // fields). Guard here so the pill renders gracefully; Tasks 13/15 will add
@@ -113,43 +92,7 @@ export function InitiativeDriftPill({ workspaceId, initiativeId }: Props) {
         </div>
 
         <div className="px-4 py-3 space-y-2">
-          {breakdown && SIGNAL_ORDER.map((key) => {
-            const raw = breakdown[key];
-            if (typeof raw !== "number") return null;
-            const value = Math.round(raw);
-            const label = SIGNAL_LABELS[key];
-            return (
-              <div key={key}>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs" style={{ color: tokens.fg[3] }}>
-                    {label}
-                  </span>
-                  <span
-                    className="text-xs"
-                    style={{ color: tokens.fg[4], fontVariantNumeric: "tabular-nums" }}
-                  >
-                    {value}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    height: 4,
-                    borderRadius: 2,
-                    background: tokens.bg.subtle,
-                    overflow: "hidden",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${Math.min(100, value)}%`,
-                      height: "100%",
-                      background: barColorFor(value),
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          })}
+          {breakdown && <SignalBars breakdown={breakdown} />}
         </div>
 
         {finding.suggestedAction && (

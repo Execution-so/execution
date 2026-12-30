@@ -46,6 +46,7 @@ vi.mock("../storage", async () => {
     ...actual,
     getPulseConversation: vi.fn(),
     getPulseMessages: vi.fn(),
+    addPulseMessage: vi.fn(),
     getWorkspaceMember: vi.fn(),
     // What the "Connected tool data" grounding block is read from.
     getWorkspaceIntegrations: vi.fn(),

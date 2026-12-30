@@ -248,8 +248,8 @@ export default function TeamDashboardPage() {
       return {
         id: a.id,
         actorName: a.userFullName ?? "Someone",
-        verb: a.eventType.replace(/_/g, " "),
-        targetLabel: a.entityType ?? "",
+        verb: a.eventType.endsWith("_created") ? "created" : a.eventType.replace(/_/g, " "),
+        targetLabel: [a.entityType?.replace(/_/g, " "), payload.title || payload.name].filter(Boolean).join(" · "),
         when: ago(a.createdAt),
         href: hrefForEntity(a.entityType, a.entityId, payload.planId ?? null) ?? undefined,
       };
@@ -434,7 +434,7 @@ export default function TeamDashboardPage() {
         <div className="mb-6 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="eyebrow mb-2">
-              {peopleCount} PEOPLE · {activeTeam.name}
+              {peopleCount} {peopleCount === 1 ? "PERSON" : "PEOPLE"} · {activeTeam.name}
             </div>
             <h1>
               {headline?.loading ? (

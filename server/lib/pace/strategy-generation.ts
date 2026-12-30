@@ -36,6 +36,7 @@ export interface StrategyGenerationKr {
   /** Names a read under "Numbers read from connected tools"; the server fills the baseline from it. */
   readKey?: string;
   target: string;
+  targetQuote?: string;
   unit: KrUnit;
 }
 
@@ -94,6 +95,7 @@ export const STRATEGY_GENERATION_TOOL: Anthropic.Tool = {
                     description:
                       "The readKey of a number under 'Numbers read from connected tools' when this Key Result measures exactly that number.",
                   },
+                  targetQuote: { type: "string", description: "Exact clause from a user message explicitly stating this target for this planning period. Omit for all suggestions, including intermediate milestones." },
                   target: { type: "string", description: "Target value as a numeric string." },
                   unit: {
                     type: "string",
@@ -235,6 +237,10 @@ You MUST respond by calling the submit_strategy_generation tool. Do NOT write an
 
 ## Writing Style
 - ${NO_DASH_RULE}
+
+## Evidence and time
+Keep annual goals annual. For a shorter plan propose distinct, achievable interim milestones unless the user gave period-specific targets. Explain the assumption in insight. Never promote an annual target to a quarterly commitment.
+Only claim causes, cohort behavior, effect sizes or revenue impacts backed by provided evidence. State other explanations as hypotheses to test. Preserve metric direction. Avoid absolute objective promises inconsistent with partial targets.
 
 ## OKR Best Practices You Follow
 

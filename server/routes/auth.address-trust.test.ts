@@ -365,6 +365,27 @@ describe("soft delete", () => {
   });
 });
 
+describe("logout", () => {
+  it.each(["no body", "empty JSON", "refresh token"])("ends the session with %s", async (kind) => {
+    const account = await passwordAccount(newEmail(), true);
+    const destroy = vi.fn((done: () => void) => done());
+    const req = request(app({ userId: account.id, destroy })).post("/api/auth/logout");
+    if (kind === "refresh token") req.send({ refreshToken: "old-session-" + account.id });
+    if (kind === "empty JSON") req.send({});
+    await req.expect(200, { success: true });
+    expect(destroy).toHaveBeenCalledOnce();
+    expect(await sessionsOf(account.id)).toEqual(kind === "refresh token" ? [] : [account.oldSession]);
+  });
+
+  it("leaves another user's refresh token alone", async () => {
+    const account = await passwordAccount(newEmail(), true);
+    const other = await passwordAccount(newEmail(), true);
+    await request(app({ userId: account.id, destroy: (done: () => void) => done() }))
+      .post("/api/auth/logout").send({ refreshToken: "old-session-" + other.id }).expect(200);
+    expect(await sessionsOf(other.id)).toEqual([other.oldSession]);
+  });
+});
+
 describe("a sign in racing endUserSessions", () => {
   // What a login or refresh that read the user just before the end issues
   // just after it: the old epoch, on a refresh row the end's delete missed.

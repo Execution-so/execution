@@ -1392,6 +1392,7 @@ export function useCreateTeam(workspaceId: string) {
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: listKey });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-setup-state", workspaceId] });
     },
   });
 }

@@ -21,12 +21,14 @@ import {
 import { toast } from "sonner";
 import posthog from "posthog-js";
 import { Link, useRoute, useLocation, useSearch } from "wouter";
-import { formatKRValue, krValueLabel } from "@/lib/utils";
+import { krValueLabel } from "@/lib/utils";
+import { formatKrAmount } from "@/lib/format-metric";
 import { krDetailCopy } from "@/lib/copy/krDetail";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import {
   usePlan,
+  useWorkspaceMembers,
   usePlans,
   useDeletePlan,
   useDeleteObjective,
@@ -34,6 +36,7 @@ import {
 } from "@/hooks/use-api";
 import { useAssignableTeams } from "@/hooks/use-assignable-teams";
 import { KeyResultDetails } from "@/components/dashboard/KeyResultDetails";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { CheckInModal } from "@/components/dashboard/CheckInModal";
 import { EditPlanModal } from "@/components/dashboard/EditPlanModal";
 import { CreateObjectiveModal } from "@/components/dashboard/CreateObjectiveModal";
@@ -136,6 +139,9 @@ function PlanDetailContent() {
   const autoExpandedPlanRef = useRef<string | null>(null);
   const [selectedKR, setSelectedKR] = useState<any>(null);
   const [selectedKRObjectiveTitle, setSelectedKRObjectiveTitle] = useState<string>("");
+  const { data: membersData } = useWorkspaceMembers(currentWorkspace?.id || null);
+  const [picking, setPicking] = useState(false);
+  const [checkInKR, setCheckInKR] = useState<typeof selectedKR>(null);
   const [isCheckInOpen, setIsCheckInOpen] = useState(false);
   const [isEditPlanOpen, setIsEditPlanOpen] = useState(false);
   const [isCreateObjectiveOpen, setIsCreateObjectiveOpen] = useState(false);
@@ -275,8 +281,8 @@ function PlanDetailContent() {
     <>
       {/* Topbar slot: breadcrumb + Share/overflow (spec 6.5) */}
       <TopbarSlot>
-        <div className="flex items-center justify-between w-full gap-3">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center justify-end md:justify-between w-full gap-3">
+          <nav aria-label="Breadcrumb" className="hidden md:flex items-center gap-2 min-w-0">
             <Link href="/plans" asChild>
               <a href="/plans" className="crumb">{planDetailCopy.breadcrumb}</a>
             </Link>
@@ -295,7 +301,7 @@ function PlanDetailContent() {
               }}
             >
               <Share2 size={13} />
-              {planDetailCopy.actions.share}
+              <span className="max-md:sr-only">{planDetailCopy.actions.share}</span>
             </button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -389,7 +395,14 @@ function PlanDetailContent() {
                   setAddKrForObjective({ id: objectives[0].id, title: objectives[0].title });
                 }
               }}
-              onLogCheckin={() => setIsCheckInOpen(true)}
+              onLogCheckin={() => {
+                const choices = objectives.flatMap(obj => obj.keyResults ?? []);
+                if (!choices.length) return toast.info("Add a Key Result before logging a check-in.");
+                if (choices.length === 1) {
+                  setCheckInKR(choices[0]);
+                  setIsCheckInOpen(true);
+                } else setPicking(true);
+              }}
             />
           )}
           {/* Stat row (spec 6.5, E5/G15.6: existing planDetailCopy.stats labels) */}
@@ -674,7 +687,7 @@ function PlanDetailContent() {
                               data-kr-id={kr.id}
                               // Two columns: the row button, then the menu. The
                               // button lays out its own columns (below).
-                              className="group krrow grid grid-cols-[minmax(0,1fr)_24px] items-center gap-3.5"
+                              className="group krrow grid grid-cols-[minmax(0,1fr)_44px] md:grid-cols-[minmax(0,1fr)_24px] items-center gap-3.5"
                               style={{
                                 padding: "11px 18px",
                                 // With no header above it, the first row needs no rule.
@@ -730,8 +743,7 @@ function PlanDetailContent() {
                                   textAlign: "right",
                                 }}
                               >
-                                {krValueLabel(kr.currentValue, krDetailCopy.empty.noBaseline)} / {formatKRValue(kr.target)}
-                                {kr.unit && kr.unit !== "count" ? ` ${kr.unit}` : ""}
+                                {krValueLabel(kr.currentValue, krDetailCopy.empty.noBaseline)} / {formatKrAmount(kr.target, kr.unit === "count" ? null : kr.unit)}
                               </span>
                               <div className="hidden md:flex items-center gap-2.5 min-w-0">
                                 <div
@@ -775,7 +787,7 @@ function PlanDetailContent() {
                                       aria-label="Key result menu"
                                       // Hidden until hover only where a pointer
                                       // can hover; a touch screen always shows it.
-                                      className="transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                                      className="max-md:min-h-11 max-md:min-w-11 max-md:grid max-md:place-items-center transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
                                       style={{
                                         background: "transparent",
                                         border: "none",
@@ -896,10 +908,7 @@ function PlanDetailContent() {
 
           <div className="railblk">
             <p className="eyebrow mb-2">{planDetailCopy.sections.owners}</p>
-            {/* Fabricated initial, not the raw UUID (matches PlanList's
-                ownerForPlan chip - the backend doesn't expose owner names
-                per plan yet). */}
-            <span className="mono-node">{(plan.ownerId?.[0] ?? "·").toUpperCase()}</span>
+            <span>{membersData?.members.find(m => m.userId === plan.ownerId)?.fullName || "Unassigned"}</span>
           </div>
 
           <div className="railblk">
@@ -933,10 +942,21 @@ function PlanDetailContent() {
         teamId={data?.plan?.teamId}
       />
 
+      <Dialog open={picking} onOpenChange={setPicking}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto">
+          <DialogTitle>Choose a Key Result to check in</DialogTitle>
+          {objectives.map(obj => <div key={obj.id}>
+            {!measuresOnly && <p className="eyebrow">{obj.title}</p>}
+            {obj.keyResults?.map(kr => <button type="button" key={kr.id}
+              className="block w-full text-left py-3 border-b border-(--rule) hover:underline"
+              onClick={() => { setPicking(false); setCheckInKR(kr); setIsCheckInOpen(true); }}>{kr.title}</button>)}
+          </div>)}
+        </DialogContent>
+      </Dialog>
       <CheckInModal
         isOpen={isCheckInOpen}
-        onClose={() => setIsCheckInOpen(false)}
-        keyResult={selectedKR}
+        onClose={() => { setIsCheckInOpen(false); setCheckInKR(null); }}
+        keyResult={checkInKR ?? selectedKR}
         workspaceId={currentWorkspace?.id}
         planId={planId}
       />

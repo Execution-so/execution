@@ -10,7 +10,7 @@
  *
  * v1 has no props: copy is intentionally static.
  */
-export function InsightsSkeletonCard() {
+export function InsightsSkeletonCard({ connected = false }: { connected?: boolean }) {
   return (
     <section
       data-testid="insights-skeleton-card"
@@ -57,9 +57,9 @@ export function InsightsSkeletonCard() {
         {/* overlay */}
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-center bg-linear-to-b from-transparent to-(--surface) to-70%">
           <p className="text-(--ink-2) max-w-[340px]">
-            Pace's read will start tomorrow morning after a full day of activity.
+            Drift signals appear as activity builds up on your initiatives.
           </p>
-          <p className="caption">Connect GitHub or Slack to backfill the last 30 days.</p>
+          <p className="caption">{connected ? "Your source is connected. Link work to a Key Result to give Pace context." : "Connect a source or add work to an initiative."}</p>
         </div>
       </div>
     </section>

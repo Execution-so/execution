@@ -11,7 +11,7 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     css: false,
     // The site is tested before launch whatever the shell or .env says; a test that needs launch mocks @/lib/launch.
-    env: { VITE_PUBLIC_LAUNCH: "" },
+    env: { VITE_PUBLIC_LAUNCH: "", VITE_PUBLIC_SOURCE: "" },
     // Treat binary assets (images, fonts, video) as empty string modules in tests
     // so components that import them (wordmark, hero video, etc.) resolve cleanly.
     assets: ["**/*.{png,jpg,jpeg,gif,svg,webp,mp4,woff,woff2,ttf,eot}"],

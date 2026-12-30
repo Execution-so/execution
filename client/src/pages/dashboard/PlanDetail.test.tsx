@@ -255,7 +255,7 @@ describe("PlanDetail - a Key Result nobody has measured yet", () => {
     const row = await screen.findByTestId("plan-detail-kr-row");
     expect(row).toHaveTextContent("No baseline yet / 100");
     expect(row).not.toHaveTextContent(/\b0 \//);
-    expect(row).not.toHaveTextContent("0%");
+    expect(row).not.toHaveTextContent(/\b0%/);
   });
 });
 

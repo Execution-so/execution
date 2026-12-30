@@ -162,8 +162,8 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
       // Cloud (publicSite set) has no free plan, a new workspace starts the trial (decision 0016).
       : publicSite
         ? invitationRequired
-          ? "Enter your invitation code below. Your 14-day Team trial starts when you create a workspace. No credit card required."
-          : "Your 14-day Team trial starts when you create a workspace. No credit card required."
+          ? "Enter your invitation code below. Signing up creates your workspace and starts your 14-day Team trial. Next, draft a plan with Pace or enter your own goals. No credit card required."
+          : "Signing up creates your workspace and starts your 14-day Team trial. Next, draft a plan with Pace or enter your own goals. No credit card required."
         : "Create an account on this self-hosted server. You can set goals and manage tasks without an AI key.";
 
   const submitLabel =
@@ -214,6 +214,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
                   return;
                 }
                 if (!code) {
+                  document.getElementById("auth-invitation")?.focus();
                   setError("Enter your invitation code before continuing with Google.");
                   return;
                 }
@@ -238,6 +239,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
                   return;
                 }
                 if (!code) {
+                  document.getElementById("auth-invitation")?.focus();
                   setError("Enter your invitation code before continuing with GitHub.");
                   return;
                 }
@@ -266,14 +268,17 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
                   type="text"
                   placeholder="Use the code we gave you"
                   value={invitationCode}
-                  onChange={(e) => setInvitationCode(e.target.value)}
+                  onChange={(e) => { setInvitationCode(e.target.value); setError(""); }}
                   autoFocus
                   autoComplete="off"
                   autoCapitalize="characters"
+                  aria-invalid={Boolean(error?.includes("invitation code"))}
+                  aria-describedby="invitation-error"
                   spellCheck={false}
                   required
                   disabled={isLoading}
                 />
+                {error?.includes("invitation code") && <p id="invitation-error" role="alert" className="alert-drift mt-1">{error}</p>}
                 {publicSite && (
                   <p className="caption mt-1">
                     No code yet?{" "}
@@ -354,6 +359,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
             </div>
           </div>
 
+          {mode === "signup" && <p className="caption">Use at least 8 characters for your password.</p>}
           {mode === "signin" ? (
             <Checkbox id="auth-remember" checked={remember} onChange={() => setRemember((r) => !r)}>
               Keep me signed in for 30 days
@@ -380,7 +386,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
             </Checkbox>
           ) : null}
 
-          {error && (
+          {error && !(mode === "signup" && invitationRequired && error.includes("invitation code")) && (
             <div role="alert" className="alert-drift">
               {error}
             </div>
@@ -399,6 +405,7 @@ export const AuthPanel = ({ mode }: AuthPanelProps) => {
         <p className="caption mt-6 text-center">
           {mode === "signin" ? (
             <>
+              {publicSite && invitationRequired && !signupClosed && <><Link href="/signup">I have an invitation code</Link><br /></>}
               New here?{" "}
               {publicSite ? (
                 <Link asChild href={publicSite.requestAccessHref}>

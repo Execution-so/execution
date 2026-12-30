@@ -31,11 +31,13 @@ export async function apiRequest(
   method: string,
   url: string,
   data?: unknown | undefined,
+  options?: { workspaceId: string },
 ): Promise<Response> {
   const headers: Record<string, string> = {
     ...getAuthHeaders(),
   };
 
+  if (options?.workspaceId) headers["x-workspace-id"] = options.workspaceId;
   if (data) {
     headers["Content-Type"] = "application/json";
   }
@@ -85,7 +87,7 @@ export function isTrialEnded(error: unknown): boolean {
 }
 
 const TRIAL_ENDED_TOAST =
-  "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces are deleted 90 days after the trial or plan ends.";
+  "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces may be deleted at least 90 days after the trial or plan ends.";
 
 /**
  * Some hooks call fetch themselves and throw their own text with no status. Then the

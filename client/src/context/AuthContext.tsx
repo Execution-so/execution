@@ -211,7 +211,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function logout() {
     try {
-      await apiRequest("POST", "/api/auth/logout", {});
+      const refreshToken = localStorage.getItem("refreshToken");
+      await apiRequest("POST", "/api/auth/logout", refreshToken ? { refreshToken } : {});
     } catch (error) {
       // Continue with local logout even if server fails
     }

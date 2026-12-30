@@ -116,6 +116,9 @@ export function InitiativeCardMobile({ initiative, team, drift, onClick }: Initi
           {label}
         </Pill>
       </div>
+      {pct >= 100 && statusKey !== "completed" && statusKey !== "cancelled" && (
+        <p className="caption mt-2">Task progress is complete. Update the initiative status manually.</p>
+      )}
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
         {team && (

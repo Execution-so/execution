@@ -157,7 +157,7 @@ describe("KeyResultDetails sheet (spec 6.6, G4, G5, G8)", () => {
     renderSheet({ kr: { title: "Annual recurring revenue", currentValue: "941", target: "1000", unit: "K" } });
     const title = await screen.findByRole("heading", { level: 1 });
     expect(title).toHaveTextContent("Annual recurring revenue");
-    expect(title).toHaveTextContent("941K -> 1000K");
+    expect(title).toHaveTextContent("941 K → 1,000 K");
     expect(screen.getByRole("dialog")).toHaveAccessibleName(/Annual recurring revenue/);
   });
 
@@ -240,7 +240,7 @@ describe("KeyResultDetails with no baseline yet", () => {
   it("says no baseline and not measured, never 0 or 0%, and asks for the first check-in", async () => {
     renderSheet({ kr: { baseline: null, currentValue: null, target: "900", unit: "users", progressPercentage: "0" } });
     const title = await screen.findByRole("heading", { level: 1 });
-    expect(title).toHaveTextContent("Not measured yet -> 900users");
+    expect(title).toHaveTextContent("Not measured yet → 900 users");
     expect(screen.getByText("No baseline yet")).toBeInTheDocument();
     expect(screen.getAllByText("Not measured yet").length).toBeGreaterThan(0);
     expect(await screen.findByText(krDetailCopy.empty.noBaselineCheckinTitle)).toBeInTheDocument();

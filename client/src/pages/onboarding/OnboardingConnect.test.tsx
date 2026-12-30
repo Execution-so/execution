@@ -128,7 +128,7 @@ describe("OnboardingConnect", () => {
 
   // protects=first run offers only the tools the workspace's plan connects today;
   // fails_when=onboarding shows a card whose connect the server refuses, in the roster or in search.
-  it("leaves out tools the plan does not connect, in the roster and in search", async () => {
+  it("keeps locked tools out of the roster and labels them in search", async () => {
     server.use(
       http.get("/api/workspaces/ws-1/integrations/catalog", ({ request }) => {
         const url = new URL(request.url);
@@ -149,7 +149,8 @@ describe("OnboardingConnect", () => {
 
     fireEvent.change(screen.getByPlaceholderText(/Search 983 integrations/i), { target: { value: "a" } });
     await waitFor(() => expect(screen.getByText("Figma")).toBeInTheDocument());
-    expect(screen.queryByText("Asana")).toBeNull();
+    expect(screen.getByText("Asana")).toBeInTheDocument();
+    expect(screen.getByText("Available on Business")).toBeInTheDocument();
   });
 
   it("search swaps to full-catalog results and back", async () => {

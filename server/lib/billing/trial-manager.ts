@@ -97,7 +97,7 @@ export function lockedWorkspaceSql(alias: string): string {
 
 /** The line every refusal shows, for an ended trial and an ended plan alike (D21); the client toasts it as is. */
 export const TRIAL_ENDED_MESSAGE =
-  "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces are deleted 90 days after the trial or plan ends.";
+  "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces may be deleted at least 90 days after the trial or plan ends.";
 
 export interface TrialStatus {
   isTrialing: boolean;

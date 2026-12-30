@@ -9,6 +9,7 @@ import { requireWorkspacePaceEnabled } from "../middleware/require-pace-enabled"
 import { getModelClient, isAiConfigured, type ModelRole } from "../lib/ai/provider";
 import { liveKrStatus } from "../lib/kr/live-status";
 import {
+  getDraftOnboardingPlanForWorkspace,
   getOrCreatePulseConversation,
   getPulseMessages,
   addPulseMessage,
@@ -53,6 +54,9 @@ import { limitQuerySchema, paginateAndCount } from "../lib/dashboard/list-respon
 import { buildDocumentContext } from "../lib/documents/document-context-builder";
 import { checkTokenBudget, consumeTokens } from "../lib/billing/token-tracker";
 import { getUserTeamsDetail } from "../lib/teams/team-access";
+import { refineDraft } from "../lib/onboarding/refine";
+import type { ModelStrategyPayload } from "../lib/pace/strategy-generation-runner";
+import { userStatedNumbers } from "../lib/onboarding/baseline-lock";
 import { persistOnboardingStrategy } from "../lib/onboarding/persist-strategy";
 import { buildConnectedToolsBlock } from "../lib/onboarding/reading-sampler";
 import { isConnectReadingEnabled } from "../lib/onboarding/connect-reading-flag";
@@ -454,7 +458,9 @@ nextQuestion fields you submit.
 6. Top 2-3 goals for this year
 7. Current challenges or constraints
 8. Team structure (departments or flat?)
-9. Planning cadence preference (quarterly/bi-weekly check-ins)
+9. Ask how long each plan covers AND how often the team checks in. These are independent.
+Keep the direction of the customer's metrics, e.g. "reduce churn" or "improve retention".
+Never say "churn retention". Preserve the time horizon of every target.
 
 CRITICAL: Do not set isComplete=true while okrScope is still null. If the user's
 reply did not clearly answer company-vs-team, ask it again (with the two chips)
@@ -488,8 +494,7 @@ section, never say you read a link.
    THAT field in nextQuestion. Never re-ask a non-null field.
 5. If every field is non-null (except teamName when okrScope='company'), set
    isComplete=true and put the canonical completion message in nextQuestion:
-   "Perfect! I have everything I need to create your strategy framework.
-   Give me a moment to generate your OKRs and key results..."
+   "Your profile is ready. You can connect tools or go straight to your draft."
 
 ## Your Conversational Style
 - Warm but efficient, keep things moving.
@@ -950,20 +955,14 @@ ${chipDirective}`;
         const dynamicSystemPrompt =
           ONBOARDING_SYSTEM_PROMPT + workspaceContext + stateSection + (websiteSection ? `\n\n${websiteSection}` : "");
 
-        console.log("[Onboarding] Calling Claude Sonnet (forced tool-use). priorState:", JSON.stringify(priorState));
-
         try {
-          // Forced tool_choice: Sonnet MUST call submit_onboarding_state.
-          // This eliminates the entire "model lost track of state" failure
-          // mode by making the model commit each field name explicitly on
-          // every turn. Anthropic guarantees the response will be a tool_use
-          // block when tool_choice is set this way.
+          // Only use structured state from a validated tool response.
           const resolved = await getModelClient("engine", { workspaceId: effectiveWorkspaceId });
           const { client } = resolved;
           modelId = resolved.modelId;
           const apiResponse = await client.messages.create({
             model: modelId,
-            max_tokens: 1024,
+            max_tokens: 3072,
             system: dynamicSystemPrompt,
             messages: aiMessages,
             tools: [ONBOARDING_TOOL],
@@ -980,7 +979,7 @@ ${chipDirective}`;
             throw new Error("Onboarding tool response was malformed");
           }
 
-          response = parsed.response;
+          response = parsed.response.replace(/\bchurn retention\b/gi, "churn reduction");
           isComplete = parsed.isComplete;
           extractedState = parsed.extracted;
           chips = parsed.chips;
@@ -1386,10 +1385,20 @@ router.get(
       const resolved = await getModelClient("engine", { workspaceId });
 
       let result: StrategyGenerationResult;
-      if (resolved.provider === "anthropic") {
+      const previous = messages.map(m => m.metadata as { review?: { planId: string }; source?: ModelStrategyPayload } | null)
+        .findLast(m => m?.review && m.source);
+      const activeDraft = previous ? await getDraftOnboardingPlanForWorkspace(workspaceId) : null;
+      let changes: string[] | undefined;
+      if (previous?.source && activeDraft && previous.review?.planId === activeDraft.planId) {
+        writer.send("drafting", {});
+        const request = messages.findLast(m => m.role === "user")!.content;
+        const edited = await refineDraft(resolved, previous.source, request, ac.signal,
+          (it, ot) => { inputTokens += it; outputTokens += ot; });
+        changes = edited?.changes;
+        result = { data: edited?.data ?? previous.source, isFallback: false };
+      } else if (resolved.provider === "anthropic") {
         result = await runStrategyGenerationStreaming(
-          // Safe cast: gated by the provider check above - resolved.client is
-          // always a real Anthropic SDK instance when provider === "anthropic".
+          // The Anthropic adapter also exposes the SDK stream method.
           resolved.client as unknown as Anthropic,
           aiMessagesForGeneration,
           planStart,
@@ -1432,6 +1441,12 @@ router.get(
         });
       }
 
+      if (activeDraft && previous?.review?.planId === activeDraft.planId && !changes) {
+        writer.send("error", { code: "refine_failed", message: "The draft is unchanged." });
+        writer.close();
+        return;
+      }
+
       // Code decides every baseline: a read from this conversation's signal run,
       // a number the user wrote (their own rows only, never Pace's), else null.
       const reads = await getSignalRunReads(conversationId);
@@ -1448,7 +1463,20 @@ router.get(
         userRole: finalState.userRole,
       });
 
-      writer.send("complete", { draft: draftSummary, isFallback: result.isFallback });
+      const review = { ...draftSummary, changes };
+      for (const [i, objective] of Array.from(review.objectives.entries())) {
+        for (const [j, kr] of Array.from(objective.keyResults.entries())) {
+          const quote = result.data.objectives[i].keyResults[j].targetQuote;
+          if (typeof quote === "string" && quote.length <= 240 && userText.includes(quote) &&
+              userStatedNumbers(quote).includes(Number(kr.target))) Object.assign(kr, { targetQuote: quote });
+        }
+      }
+      await addPulseMessage({
+        conversationId, role: "assistant", modelUsed: "engine",
+        content: changes?.join("\n") || "Your draft is ready for review.",
+        metadata: { review, source: result.data },
+      });
+      writer.send("complete", { draft: review, isFallback: result.isFallback });
       writer.close();
     } catch (err: any) {
       console.error("[/generate-okrs/stream] error:", err);

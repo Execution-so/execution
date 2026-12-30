@@ -158,7 +158,7 @@ export default function QuickStart() {
                       <GoalOwnerForm
                         workspaceId={currentWorkspace.id}
                         workspaceName={currentWorkspace.name}
-                        keyResultIds={data.keyResults.map((kr) => kr.id)}
+                        keyResults={data.keyResults}
                       />
                     )}
                   </>
@@ -243,13 +243,15 @@ const ownerSchema = z.object({ email: z.string().trim().email(copy.owner.errors.
 function GoalOwnerForm({
   workspaceId,
   workspaceName,
-  keyResultIds,
+  keyResults,
 }: {
   workspaceId: string;
   workspaceName: string;
-  keyResultIds: string[];
+  keyResults: PullRequestKeyResult[];
 }) {
   const invite = useInviteMember(workspaceId);
+  const [selected, setSelected] = useState(() => keyResults.map(kr => kr.id));
+  const keyResultIds = keyResults.filter(kr => selected.includes(kr.id)).map(kr => kr.id);
   const [sent, setSent] = useState<{ email: string; mailed: boolean } | null>(null);
   const {
     register,
@@ -273,6 +275,15 @@ function GoalOwnerForm({
 
   return (
     <form onSubmit={onSubmit} noValidate className="mt-4 max-w-(--measure)" aria-busy={invite.isPending}>
+      <fieldset className="mb-3" disabled={invite.isPending}>
+        <legend className="label">Select goals for the new workspace editor</legend>
+        {keyResults.map(kr => <label key={kr.id} className="flex items-center gap-2 py-1">
+          <input type="checkbox" checked={selected.includes(kr.id)} onChange={e => {
+            setSent(null);
+            setSelected(e.target.checked ? [...selected, kr.id] : selected.filter(id => id !== kr.id));
+          }} />{kr.title}
+        </label>)}
+      </fieldset>
       <div className="field">
         <label className="label" htmlFor="quick-start-owner-email">
           {copy.owner.label(keyResultIds.length)}
@@ -306,7 +317,7 @@ function GoalOwnerForm({
           {sent.mailed ? copy.owner.sent(sent.email) : copy.owner.made(sent.email)}
         </p>
       )}
-      <button type="submit" className="btn btn-line mt-3" disabled={invite.isPending}>
+      <button type="submit" className="btn btn-line mt-3" disabled={invite.isPending || keyResultIds.length === 0}>
         {invite.isPending ? copy.owner.sending : copy.owner.send}
       </button>
     </form>
@@ -414,6 +425,8 @@ function GithubStep({
   appLoading: boolean;
 }) {
   const installUrl = useGithubInstallUrl();
+  const { currentWorkspace } = useAuth();
+  const { data: config } = useOnboardingConfig(currentWorkspace?.id);
 
   if (data.connected) return <p className="text-(--ink-2)">{copy.github.connected}</p>;
   if (!data.appConfigured) {
@@ -428,7 +441,7 @@ function GithubStep({
         returnError={githubReturn?.outcome === "error" ? githubReturnError(githubReturn) : null}
       />
     ) : (
-      <p className="text-(--ink-2) max-w-(--measure)">{copy.github.notConfigured}</p>
+      <p className="text-(--ink-2) max-w-(--measure)">{config?.sampleDataAvailable ? copy.github.notConfigured : "GitHub is unavailable right now. You can keep working with your goals and connect later from Integrations."}</p>
     );
   }
 

@@ -92,7 +92,7 @@ Respond ONLY with valid JSON matching this schema:
     messages: [{ role: "user", content: prompt }],
   });
 
-  const text = response.content[0]?.type === "text" ? response.content[0].text : "";
+  const text = response.content.find(block => block.type === "text")?.text ?? "";
 
   // Track token consumption
   await consumeTokens({

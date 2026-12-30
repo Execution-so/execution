@@ -27,14 +27,22 @@ export function emptyOnboardingState(): OnboardingExtractedState {
 }
 
 export const ONBOARDING_FIRST_QUESTION =
-  "Hey, I'm Pace. I'll draft your company's OKRs with you: objectives, key results and the initiatives to hit them. Before I draft anything, I want to understand your company the way a chief of staff would. What does your company actually do, in one sentence? A link to your website is enough, and I will read it.";
+  "Hey, I'm Pace. I'll draft your company's OKRs for review, with Objectives and measurable Key Results. You can add Initiatives after saving. What does your company actually do, in one sentence? A link to your website is enough, and I will read it.";
 
 // =========================================================================
 // PHASE 2 — Draft / Commit lifecycle types and canned Pace turn copy.
 // Used by both the success-screen orchestrator and the GET /draft response.
 // =========================================================================
 
+export interface InterviewResume {
+  conversationId: string;
+  messages: { id: string; role: "user" | "assistant"; content: string; timestamp: string }[];
+  extractedState: OnboardingExtractedState;
+  complete: boolean;
+}
+
 export interface OnboardingDraftKR {
+  targetQuote?: string;
   id: string;
   title: string;
   target: string;
@@ -61,6 +69,7 @@ export interface OnboardingDraftInitiative {
 }
 
 export interface OnboardingDraftSummary {
+  changes?: string[];
   planId: string;
   planName: string;
   timePeriodStart: string;       // ISO YYYY-MM-DD

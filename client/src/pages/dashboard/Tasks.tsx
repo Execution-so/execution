@@ -6,13 +6,14 @@
 import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { format, subDays } from "date-fns";
+import { useWorkspaceLocked } from "@/edition";
 import { useAuth } from "@/context/AuthContext";
 import { assigneeOptions, memberLabel, useInitiatives, useMyTeams, useTeams, useWorkspaceMembers } from "@/hooks/use-api";
 import { useWorkspaceIntegrations } from "@/hooks/use-integrations";
 import { useCurrentCycle, useCycles, useTaskCount, useTasks, type TaskFilters } from "@/hooks/use-tasks";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CycleHeader } from "@/components/tasks/CycleHeader";
-import { Field } from "@/components/tasks/Field";
+import { TaskSelect } from "@/components/tasks/TaskSelect";
 import { NewTaskDialog } from "@/components/tasks/NewTaskDialog";
 import { SideCounts, TaskBoard } from "@/components/tasks/TaskBoard";
 import { TaskList } from "@/components/tasks/TaskList";
@@ -65,7 +66,8 @@ export default function Tasks() {
   const teamKey = team?.taskKey ?? team?.name ?? "";
   const canSetUp = isAdmin || mine.find((t) => t.id === teamId)?.role === "lead";
   // Same rule as the server: an editor adds and changes tasks only in their own teams.
-  const canWrite = canEdit && (isAdmin || mine.some((t) => t.id === teamId));
+  const locked = useWorkspaceLocked();
+  const canWrite = !locked && canEdit && (isAdmin || mine.some((t) => t.id === teamId));
 
   const assignee = params.get("assignee") ?? undefined;
   const initiative = params.get("initiative") ?? undefined;
@@ -119,7 +121,7 @@ export default function Tasks() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const el = e.target as HTMLElement | null;
-      if (el?.isContentEditable || el?.closest?.("input, textarea, select, [role='dialog'], [role='menu']")) return;
+      if (el?.isContentEditable || el?.closest?.("input, textarea, select, [role='combobox'], [role='listbox'], [role='dialog'], [role='menu']")) return;
       e.preventDefault();
       setCreating(true);
     };
@@ -139,17 +141,13 @@ export default function Tasks() {
       <header className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-4">
           <h1>{copy.title}</h1>
-          <Field label={copy.team}>
-            {(id) => (
-              <select id={id} className="input" value={teamId ?? ""} onChange={(e) => setParams({ team: e.target.value, cycle: undefined, initiative: undefined })}>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
+          <TaskSelect
+            label={copy.team}
+            className="w-40"
+            value={teamId ?? ""}
+            options={teams.map((t) => ({ id: t.id, label: t.name }))}
+            onChange={(team) => setParams({ team, cycle: undefined, initiative: undefined })}
+          />
         </div>
         <div className="flex items-center gap-2">
           <div className="seg" role="group" aria-label={copy.view}>
@@ -178,35 +176,38 @@ export default function Tasks() {
         />
       )}
 
-      <div className="my-4 flex flex-wrap gap-3">
-        <Field label={copy.filters.assignee}>
-          {(id) => (
-            <select id={id} className="input" value={assignee ?? ""} onChange={(e) => setParams({ assignee: e.target.value })}>
-              <option value="">{copy.filters.anyone}</option>
-              {members.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </select>
-          )}
-        </Field>
+      <div className="my-4 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+        <TaskSelect
+          label={copy.filters.assignee}
+          className="sm:w-40"
+          value={assignee || "all"}
+          options={[{ id: "all", label: copy.filters.anyone }, ...members]}
+          onChange={(id) => setParams({ assignee: id === "all" ? undefined : id })}
+        />
         {cyclesOn && (
-          <Field label={copy.filters.cycle}>
-            {(id) => (
-              <select id={id} className="input" value={cycle === "current" ? "" : cycle} onChange={(e) => setParams({ cycle: e.target.value })}>
-                <option value="">{copy.filters.current}</option>
-                {cycles.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                <option value="none">{copy.filters.noCycle}</option>
-              </select>
-            )}
-          </Field>
+          <TaskSelect
+            label={copy.filters.cycle}
+            className="sm:w-32"
+            value={cycle || "current"}
+            options={[
+              { id: "current", label: copy.filters.current },
+              ...cycles,
+              { id: "none", label: copy.filters.noCycle },
+            ]}
+            onChange={(id) => setParams({ cycle: id === "current" ? undefined : id })}
+          />
         )}
-        <Field label={copy.filters.initiative}>
-          {(id) => (
-            <select id={id} className="input" value={initiative ?? ""} onChange={(e) => setParams({ initiative: e.target.value })}>
-              <option value="">{copy.filters.anyInitiative}</option>
-              <option value="none">{copy.filters.noInitiative}</option>
-              {initiatives.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
-            </select>
-          )}
-        </Field>
+        <TaskSelect
+          label={copy.filters.initiative}
+          className={cn("sm:w-56", cyclesOn && "col-span-2")}
+          value={initiative || "all"}
+          options={[
+            { id: "all", label: copy.filters.anyInitiative },
+            { id: "none", label: copy.filters.noInitiative },
+            ...initiatives,
+          ]}
+          onChange={(id) => setParams({ initiative: id === "all" ? undefined : id })}
+        />
       </div>
 
       {teamN.data === 0 ? (

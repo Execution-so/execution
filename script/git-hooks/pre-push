@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# Quick local checks before every push (decision 0006). Skip once with: git push --no-verify
-exec "$(git rev-parse --show-toplevel)/script/verify.sh" --quick

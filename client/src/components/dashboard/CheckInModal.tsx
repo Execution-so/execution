@@ -8,6 +8,7 @@ import { CalendarIcon, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
+import { formatKrAmount } from "@/lib/format-metric";
 import { useFormattedDate } from "@/hooks/use-formatted-date";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -96,17 +97,17 @@ export function CheckInModal({ isOpen, onClose, keyResult, workspaceId, planId }
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-[700px] bg-card border-border text-foreground p-0 gap-0 overflow-hidden">
+      <DialogContent className="sm:max-w-[700px] bg-card border-border text-foreground p-0 gap-0 max-h-[90dvh] overflow-y-auto">
         <DialogHeader className="p-6 border-b border-border">
           <DialogTitle className="text-xl font-medium">{keyResult.title}</DialogTitle>
           <p className="text-sm text-muted-foreground mt-1">
-            Current: {current == null ? krDetailCopy.empty.notMeasured : `${currentValue} ${unit}`} - Target: {formatKRValue(keyResult.target)} {unit}
+            Current: {current == null ? krDetailCopy.empty.notMeasured : `${currentValue} ${unit}`} - Target: {formatKrAmount(keyResult.target, unit)}
           </p>
         </DialogHeader>
 
         <div className="p-6 space-y-8">
-          <div className="flex gap-6">
-            <div className="w-1/4 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
               <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Date</label>
               <div className="flex items-center gap-2 bg-muted border border-border rounded-md px-3 py-2 text-sm">
                 <CalendarIcon size={16} className="text-muted-foreground" />
@@ -114,10 +115,11 @@ export function CheckInModal({ isOpen, onClose, keyResult, workspaceId, planId }
               </div>
             </div>
 
-            <div className="w-1/3 space-y-2">
-              <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">New Value</label>
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider" htmlFor="checkin-value">New Value</label>
               <div className="relative">
                 <Input
+                  id="checkin-value"
                   type="number"
                   placeholder={currentValue}
                   value={newValue}
@@ -135,23 +137,23 @@ export function CheckInModal({ isOpen, onClose, keyResult, workspaceId, planId }
               </div>
             </div>
 
-            <div className="flex-1 space-y-2">
+            <div className="sm:col-span-2 min-w-0 space-y-2">
               <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Status</label>
               <Tabs value={status} onValueChange={setStatus} className="w-full">
-                <TabsList className="grid w-full grid-cols-3 bg-muted h-10 p-1">
-                  <TabsTrigger value="on_track" className="data-[state=active]:bg-(--steady) data-[state=active]:text-foreground text-xs">ON TRACK</TabsTrigger>
-                  <TabsTrigger value="at_risk" className="data-[state=active]:bg-(--caution) data-[state=active]:text-foreground text-xs">AT RISK</TabsTrigger>
-                  <TabsTrigger value="behind" className="data-[state=active]:bg-(--drift) data-[state=active]:text-foreground text-xs">BEHIND</TabsTrigger>
+                <TabsList className="grid w-full grid-cols-3 bg-muted h-auto p-1">
+                  <TabsTrigger value="on_track" className="min-h-10 px-1 data-[state=active]:bg-(--steady) data-[state=active]:text-foreground text-xs">ON TRACK</TabsTrigger>
+                  <TabsTrigger value="at_risk" className="min-h-10 px-1 data-[state=active]:bg-(--caution) data-[state=active]:text-foreground text-xs">AT RISK</TabsTrigger>
+                  <TabsTrigger value="behind" className="min-h-10 px-1 data-[state=active]:bg-(--drift) data-[state=active]:text-foreground text-xs">BEHIND</TabsTrigger>
                 </TabsList>
               </Tabs>
             </div>
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider" htmlFor="checkin-comment">
               Comment <span className="font-normal text-muted-foreground">(optional)</span>
             </label>
-            <Textarea
+            <Textarea id="checkin-comment"
               className="bg-muted border-border resize-none min-h-[120px] text-sm leading-relaxed"
               placeholder={"How did you get to where you are today?\nIs there anything you need to do differently?\nDo you have an ask for the team?"}
               value={comment}

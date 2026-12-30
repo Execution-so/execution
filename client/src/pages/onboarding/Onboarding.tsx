@@ -38,7 +38,6 @@ interface Message {
   timestamp: Date;
 }
 
-const TOTAL_QUESTIONS = 9;
 const SESSION_KEY = "onboarding-session";
 /** Asks for the interview on a server that would open the quick start instead (QuickStart links here with it). */
 const INTERVIEW_PARAM = "interview";
@@ -55,6 +54,7 @@ interface SessionSnapshot {
   screen: Screen;
   /** Seconds the generation timer counted, so "Drafted in Ns" survives a reload. */
   elapsed: number;
+  pendingRefinement?: boolean;
 }
 
 /**
@@ -87,7 +87,7 @@ function loadSession(): SessionSnapshot | null {
     // The saved interview belongs to whoever was signed in when it was
     // written. Another account in the same tab starts clean: the answers are
     // not theirs to read, and the server refuses the conversation id.
-    if (blob.owner && blob.owner !== tokenUserId()) {
+    if ((blob.owner && blob.owner !== tokenUserId()) || (blob.workspace && blob.workspace !== localStorage.getItem("currentWorkspaceId"))) {
       sessionStorage.removeItem(SESSION_KEY);
       return null;
     }
@@ -106,6 +106,7 @@ function loadSession(): SessionSnapshot | null {
       conversationId: blob.conversationId ?? null,
       chips: blob.chips ?? [],
       screen: blob.screen ?? "conversation",
+      pendingRefinement: Boolean(blob.pendingRefinement),
       elapsed: typeof blob.elapsed === "number" ? blob.elapsed : 0,
     };
   } catch {
@@ -148,13 +149,13 @@ export default function Onboarding() {
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [elapsed, setElapsed] = useState(seeded?.elapsed ?? 0);
-  const [pendingRefinement, setPendingRefinement] = useState(false);
+  const [pendingRefinement, setPendingRefinement] = useState(seeded?.pendingRefinement ?? false);
   const [isCreatingSampleData, setIsCreatingSampleData] = useState(false);
   const [generationFallback, setGenerationFallback] = useState(false);
   const elapsedRef = useRef<number | null>(null);
 
-  const { draft, isLoading: draftLoading, commit, discard, isCommitting, isDiscarding } =
-    useOnboardingDraft(currentWorkspace?.id);
+  const { draft, resume, isLoading: draftLoading, commit, discard, isCommitting, isDiscarding } =
+    useOnboardingDraft(currentWorkspace?.id, user?.id);
 
   // Part 3 config gate. While pending, onboardingConfig is undefined → the
   // auto-skip effects HOLD (never treat undefined as "skip"). On error we
@@ -183,16 +184,6 @@ export default function Onboarding() {
     ? false
     : onboardingConfig?.signalEngineEnabled;
 
-  // teamName is a sub-field captured alongside okrScope ("team" scope) - it is
-  // NOT a standalone question in the 9-question interview, so we exclude it from
-  // the filled-count. Counting it would push questionNumber above TOTAL_QUESTIONS
-  // when both okrScope="team" and teamName are set at the same time.
-  const { teamName: _excludedTeamName, ...interviewFields } = extractedState;
-  const filledCount = Object.values(interviewFields).filter(
-    (v) => v !== null && (Array.isArray(v) ? v.length > 0 : true),
-  ).length;
-  const questionNumber = Math.min(filledCount + 1, TOTAL_QUESTIONS);
-
   useEffect(() => {
     posthog.capture("onboarding_view");
   }, []);
@@ -211,12 +202,12 @@ export default function Onboarding() {
     try {
       sessionStorage.setItem(
         SESSION_KEY,
-        JSON.stringify({ owner: tokenUserId(), messages, extractedState, conversationId, chips, screen, elapsed }),
+        JSON.stringify({ owner: tokenUserId(), workspace: currentWorkspace?.id, messages, extractedState, conversationId, chips, screen, elapsed, pendingRefinement }),
       );
     } catch {
       /* quota / private mode - non-fatal */
     }
-  }, [messages, extractedState, conversationId, chips, screen, elapsed]);
+  }, [messages, extractedState, conversationId, chips, screen, elapsed, pendingRefinement]);
 
   useEffect(() => {
     if (screen !== "processing") return;
@@ -228,6 +219,16 @@ export default function Onboarding() {
       if (elapsedRef.current !== null) window.clearInterval(elapsedRef.current);
     };
   }, [screen]);
+
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!resume || resumed.current || conversationId || messages.length > 1 || !resume.messages.length) return;
+    resumed.current = true;
+    setConversationId(resume.conversationId);
+    setExtractedState(resume.extractedState);
+    setMessages(resume.messages.map(m => ({ ...m, timestamp: new Date(m.timestamp) })));
+    if (resume.complete && !draft) setScreen("connect");
+  }, [resume, conversationId, messages.length, draft]);
 
   // Phase 2: rehydrate the success screen if a draft exists from a prior session.
   useEffect(() => {
@@ -325,7 +326,7 @@ export default function Onboarding() {
       const trialEndedLine =
         typeof body.error === "string" && body.error.trim().length > 0
           ? body.error
-          : "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces are deleted 90 days after the trial or plan ends.";
+          : "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces may be deleted at least 90 days after the trial or plan ends.";
       const assistant: Message = {
         id: `a-${Date.now()}`,
         role: "assistant",
@@ -352,7 +353,7 @@ export default function Onboarding() {
       }
       if (data.extractedState) setExtractedState(data.extractedState);
       if (Array.isArray(data.chips)) setChips(data.chips);
-      if (pendingRefinement) {
+      if (pendingRefinement || draft) {
         // After Refine, any next user-message-with-extracted-state is enough to
         // re-draft. Existing extracted state is already complete (we wouldn't
         // have had a draft otherwise), so the server answers isComplete true
@@ -440,7 +441,7 @@ export default function Onboarding() {
       // FirstTimeTour / SurfaceCoachmarks stay hidden until some unrelated
       // action happens to call refreshUser() later in the session.
       await refreshUser();
-      setLocation("/dashboard");
+      setLocation(draft ? "/plans/" + draft.planId : "/dashboard");
     } catch {
       toast.error("Couldn't save your strategy. Try again?");
     }
@@ -552,6 +553,7 @@ export default function Onboarding() {
   if (
     selfHosted &&
     !interviewStarted &&
+    !resume?.messages.length &&
     !draftLoading &&
     !draft &&
     !new URLSearchParams(search).has(INTERVIEW_PARAM)
@@ -627,8 +629,8 @@ export default function Onboarding() {
         onComplete={(draft, isFallback) => {
           if (currentWorkspace?.id) {
             queryClient.setQueryData(
-              ["onboarding-draft", currentWorkspace.id],
-              draft,
+              ["onboarding-draft", currentWorkspace.id, user.id],
+              { draft },
             );
           }
           setGenerationFallback(isFallback);
@@ -651,10 +653,12 @@ export default function Onboarding() {
           // an automatic one would spend twice or race the cleanup.
           posthog.capture("onboarding_streaming_application_error", { code });
           rewindWithLine(
-            code === "ai_not_configured"
+            code === "refine_failed"
+              ? "I couldn't apply that edit. Your draft is unchanged. Try naming one Key Result and its new target."
+              : code === "ai_not_configured"
               ? aiNotConfiguredLine
               : code === "trial_ended" || code === "TRIAL_ENDED"
-                ? "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces are deleted 90 days after the trial or plan ends."
+                ? "This workspace is read-only. An owner or admin can choose Team or Business in Billing. Unpaid workspaces may be deleted at least 90 days after the trial or plan ends."
                 : "I hit a snag drafting your strategy. Want me to try again? (Code: " + code + ")",
           );
         }}
@@ -700,10 +704,11 @@ export default function Onboarding() {
     <>
       {JoinRequestOffer && <JoinRequestOffer />}
       <OnboardingConversation
+        review={draft}
+        onReturn={() => { setPendingRefinement(false); setScreen("success"); }}
+        selfHosted={selfHosted}
         messages={messages}
         extractedState={extractedState}
-        questionNumber={questionNumber}
-        totalQuestions={TOTAL_QUESTIONS}
         inputValue={inputValue}
         onInputChange={setInputValue}
         onSend={onSend}

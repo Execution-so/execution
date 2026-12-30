@@ -253,7 +253,8 @@ describe("QuickStart", () => {
   it("with no GitHub App on the server, says so where the button would be", async () => {
     serve(listOf({ appConfigured: false, keyResults: SAVED }));
     show();
-    expect(await screen.findByText(copy.github.notConfigured)).toBeInTheDocument();
+    expect(await screen.findByText(/GitHub is unavailable right now/)).toBeInTheDocument();
+    expect(screen.queryByText(copy.github.notConfigured)).toBeNull();
     expect(screen.queryByRole("button", { name: copy.github.connect })).not.toBeInTheDocument();
     // Nothing left to connect, so the way out is the main button.
     expect(screen.getByRole("link", { name: copy.finish })).toHaveClass("btn-ink");
@@ -402,6 +403,16 @@ describe("QuickStart, who owns these Key Results", () => {
     show();
     await screen.findByText(copy.keyResults.saved(4, "Next 90 days"));
     expect(screen.queryByRole("button", { name: copy.owner.send })).not.toBeInTheDocument();
+  });
+
+  it("only assigns the selected goals to the invited editor", async () => {
+    serve(listOf({ keyResults: SAVED }));
+    show();
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Weekly active teams" }));
+    await userEvent.type(await ownerField(1), "lead@example.com");
+    await send();
+    await screen.findByRole("status");
+    expect(invites).toEqual([{ email: "lead@example.com", keyResultIds: ["kr-2"] }]);
   });
 
   it("sends the address with the Key Results, then says when that person becomes the owner", async () => {

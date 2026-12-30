@@ -35,7 +35,7 @@ export interface KrProgressChartProps {
   points: ChartPoint[];
   /** Display value for the target marker label (e.g. "3" or "100%"). */
   targetLabel: string;
-  /** Pace forecast tail visibility. Defaults to true when ≥ 1 actual point. */
+  /** Pace forecast tail visibility. Needs at least two actual points to establish a trend. */
   showForecast?: boolean;
   /** Optional className for outer wrapper. */
   className?: string;
@@ -58,10 +58,16 @@ export function KrProgressChart({
 }: KrProgressChartProps) {
   const fillId = useId();
   const lineId = useId();
-  const mapped = baselineOnly ? [] : mapPointsToCoords(points);
+  const forecast = !baselineOnly && showForecast && points.length >= 2;
+  const actual = baselineOnly ? [] : mapPointsToCoords(points);
+  // Reserve the maximum forecast tail inside the plot instead of drawing past the card.
+  const span = PLOT_BOX.xMax - PLOT_BOX.xMin;
+  const mapped = forecast
+    ? actual.map(p => ({ ...p, x: PLOT_BOX.xMin + (p.x - PLOT_BOX.xMin) * (span - 60) / span }))
+    : actual;
   const lineD = baselineOnly ? "" : buildLinePathD(mapped);
   const areaD = baselineOnly ? "" : buildAreaPathD(mapped);
-  const forecastD = !baselineOnly && showForecast && mapped.length > 0 ? buildForecastPathD(mapped) : "";
+  const forecastD = forecast ? buildForecastPathD(mapped) : "";
   const last = mapped[mapped.length - 1];
 
   // Path-length reveal animation. Disabled when prefers-reduced-motion.
@@ -91,7 +97,9 @@ export function KrProgressChart({
     <div className={className} data-testid={baselineOnly ? "kr-chart-baseline-only" : undefined}>
       <svg
         width="100%"
-        height="320"
+        height="auto"
+        overflow="visible"
+        className="max-sm:[&_text]:!text-[22px]"
         viewBox={`0 0 ${CHART_VIEWBOX.width} ${CHART_VIEWBOX.height}`}
         style={{ display: "block" }}
         role="img"
@@ -123,7 +131,7 @@ export function KrProgressChart({
                 strokeDasharray="2 4"
               />
               <text
-                x={PLOT_BOX.xMin - 6}
+                x={PLOT_BOX.xMin - 4}
                 y={y + 4}
                 textAnchor="end"
                 style={{
@@ -157,7 +165,8 @@ export function KrProgressChart({
           strokeWidth={2}
         />
         <text
-          x={PLOT_BOX.xMax + 6}
+          x={PLOT_BOX.xMax - 6}
+          textAnchor="end"
           y={pctToY(100) - 8}
           style={{
             font: '600 10px var(--mono)',
@@ -255,7 +264,7 @@ export function KrProgressChart({
               key={i}
               x={p.x}
               y={CHART_VIEWBOX.height - 8}
-              textAnchor="middle"
+              textAnchor={p.x < 100 ? "start" : p.x > 600 ? "end" : "middle"}
               style={{
                 font: '500 10px var(--mono)',
                 fill: tokens.fg.muted,

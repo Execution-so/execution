@@ -35,7 +35,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useCreateWorkspace } from "@/hooks/use-api";
-import { openUpgrade } from "@/edition";
+import { openUpgrade, useWorkspaceLocked } from "@/edition";
 import { TIER_NAMES } from "@shared/tiers";
 import { Link, useLocation } from "wouter";
 
@@ -90,6 +90,7 @@ export function WorkspaceSwitcher({ trigger }: { trigger?: "wsrow" } = {}) {
     }
   };
 
+  const locked = useWorkspaceLocked();
   const isOwnerAnywhere = workspaces.some((w: { role?: string }) => w.role === "owner");
 
   // If no workspaces, show create prompt (for owners) or a message (for non-owners)
@@ -175,7 +176,7 @@ export function WorkspaceSwitcher({ trigger }: { trigger?: "wsrow" } = {}) {
                     {activeWorkspace?.name || "Workspace"}
                   </div>
                   <div className="text-[10px] text-muted-foreground mt-1 group-hover:text-muted-foreground capitalize">
-                    {activeWorkspace?.plan || "beta"} Plan
+                    {locked ? "Read-only" : activeWorkspace?.trialEndsAt && !activeWorkspace.trialConverted ? "Team trial" : (activeWorkspace?.plan || "beta") + " Plan"}
                   </div>
                 </div>
               </div>
@@ -326,7 +327,7 @@ export function CreateWorkspaceDialog({
                   <p>
                     This workspace starts with a{" "}
                     <strong className="text-primary">14 day {TIER_NAMES.pro} trial</strong>. After the trial it
-                    becomes read-only until an owner or admin picks a plan. Without a plan, workspace data is deleted after 90 days.
+                    becomes read-only until an owner or admin picks a plan. Without a plan, workspace data may be deleted after at least 90 days.
                   </p>
                   <p className="text-primary/60">Each workspace has its own plan.</p>
                 </div>

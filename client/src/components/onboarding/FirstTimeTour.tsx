@@ -34,7 +34,7 @@ const STEPS: ReadonlyArray<TourStep> = [
     title: "Drift Radar",
     // No time claim (T13 copy audit): a new initiative sits in a 7 day grace
     // window before any drift finding is built.
-    body: "Pace reads your initiatives against five signals and shows which ones are drifting from their Key Results.",
+    body: "Pace reads activity on your initiatives and shows which ones are drifting from their Key Results.",
     placement: "right",
     pulse: true,
   },
@@ -57,7 +57,7 @@ export function FirstTimeTour() {
   const { user, currentWorkspace } = useAuth();
   const [location] = useLocation();
   const { setPref } = useUserPrefs();
-  const [stepIdx, setStepIdx] = useState(0);
+  const [requestedStep, setStepIdx] = useState(0);
   const [completing, setCompleting] = useState(false);
 
   const visible =
@@ -72,9 +72,12 @@ export function FirstTimeTour() {
   // the radar has none, so the tour skips it.
   const driftNav =
     currentWorkspace?.features?.driftRadarBasic !== false && editionNav.some((i) => i.href === "/drift-radar");
-  const steps = STEPS.filter((s) => s.anchor !== "drift-nav" || driftNav);
-  const step = steps[stepIdx];
+  const [started, setStarted] = useState(false);
+  const compact = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767px), (pointer: coarse)").matches;
+  const steps = STEPS.filter(s => (s.anchor !== "drift-nav" || (driftNav && !compact)) && (s.anchor !== "topbar" || !compact));
   const total = steps.length;
+  const stepIdx = Math.min(requestedStep, total - 1);
+  const step = steps[stepIdx];
 
   const complete = useCallback(async () => {
     setCompleting(true);
@@ -95,6 +98,12 @@ export function FirstTimeTour() {
   }, [stepIdx, total, complete]);
 
   if (!visible) return null;
+  if (!started) return (
+    <div className="flex items-center justify-center gap-3 py-2">
+      <button type="button" className="btn btn-line btn-sm" onClick={() => setStarted(true)}>Take a quick tour</button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void complete()}>Skip tour</button>
+    </div>
+  );
 
   return (
     <AnchoredCoachmarkCard

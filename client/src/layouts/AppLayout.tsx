@@ -458,6 +458,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
         <main id="main" className="flex-1 min-w-0 flex flex-col" {...(isMobileMenuOpen ? { inert: true } : {})}>
           <div id="content" className="content container max-w-7xl mx-auto p-4 md:p-8 flex-1">
+            <FirstTimeTour />
             {children}
           </div>
         </main>
@@ -475,9 +476,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <PaceChatWidget ref={paceRef} hideTrigger />
       </Suspense>
 
-      {/* A7 first-time product tour. Self-gated on workspace.onboardingCompleted
-          + user.tourCompletedAt + location === '/dashboard'. */}
-      <FirstTimeTour />
+
       <SurfaceCoachmarks />
     </div>
     </TopbarSlotProvider>

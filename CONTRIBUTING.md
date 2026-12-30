@@ -28,7 +28,7 @@ npm test             # server tests
 npm run test:client  # client tests
 ```
 
-All three must pass before a pull request is reviewed. CI runs them again, with the build: `.github/ci.sh test` is that same run, and `.github/ci.sh boot` is its Docker check.
+Run `npm run verify` to run all three checks and build the app using your prepared test database. All three checks must pass before a pull request is reviewed. CI runs them again, with the build: `.github/ci.sh test` is that same run, and `.github/ci.sh boot` is its Docker check.
 
 ## Pull requests
 

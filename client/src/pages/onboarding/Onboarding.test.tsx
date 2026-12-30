@@ -185,7 +185,7 @@ describe("Onboarding orchestrator", () => {
     server.use(selfHostedConfig({ aiConfigured: false }));
     renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     const notice = await screen.findByText(/Pace has no AI key on this server yet/);
-    expect(notice).toHaveTextContent(/start below with three Key Results or with sample data, and add a key later/);
+    expect(notice).toHaveTextContent(/start below with one to three Key Results or with sample data, and add a key later/);
     fireEvent.change(screen.getByLabelText("Message Pace"), { target: { value: "B2B SaaS" } });
     expect(screen.getByLabelText("Send message")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Start with sample data" })).toBeInTheDocument();
@@ -502,13 +502,13 @@ describe("Onboarding orchestrator", () => {
     renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() =>
-      expect(screen.getByText(/question 3 of 9/i)).toBeInTheDocument(),
+      expect(screen.getByText(/2 of 9 captured/i)).toBeInTheDocument(),
     );
     // Regression guard: if teamName were counted, this would show question 4 of 9.
-    expect(screen.queryByText(/question 4 of 9/i)).toBeNull();
+    expect(screen.queryByText(/3 of 9 captured/i)).toBeNull();
   });
 
-  it("derives questionNumber from extractedState filled fields", async () => {
+  it("reports the captured field count", async () => {
     server.use(
       http.post("/api/pulse/onboarding", () =>
         HttpResponse.json({ success: true, data: {
@@ -531,7 +531,7 @@ describe("Onboarding orchestrator", () => {
     renderWithProviders(<Onboarding />, { initialPath: INTERVIEW });
     answerQ1();
     await waitFor(() =>
-      expect(screen.getByText(/question 2 of 9/i)).toBeInTheDocument(),
+      expect(screen.getByText(/1 of 9 captured/i)).toBeInTheDocument(),
     );
   });
 });
@@ -579,7 +579,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
     );
   });
 
-  it("commit → setLocation('/dashboard')", async () => {
+  it("commit opens the saved plan", async () => {
     server.use(
       http.get("/api/onboarding/draft", () => HttpResponse.json({ success: true, data: { draft: DRAFT_4OBJ } })),
       http.post("/api/onboarding/draft/commit", () =>
@@ -595,7 +595,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
     fireEvent.click(screen.getByTestId("footer-commit"));
 
     await waitFor(() =>
-      expect(capturedSetLocation).toBe("/dashboard"),
+      expect(capturedSetLocation).toBe("/plans/p1"),
     );
   });
 
@@ -629,7 +629,7 @@ describe("Onboarding orchestrator — Phase 2 commit/discard/refine", () => {
 
     fireEvent.click(screen.getByTestId("footer-commit"));
 
-    await waitFor(() => expect(capturedSetLocation).toBe("/dashboard"));
+    await waitFor(() => expect(capturedSetLocation).toBe("/plans/p1"));
     expect(refreshUserMock).toHaveBeenCalled();
     expect(refreshedBeforeNavigate).toBe(true);
   });

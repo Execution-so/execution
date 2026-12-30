@@ -254,7 +254,7 @@ describe("runStrategyGenerationStreaming", () => {
     ).rejects.toMatchObject({ name: "AbortError" });
   });
 
-  it("invokes anthropic.messages.stream with thinking enabled, tool_choice auto, AND signal in second-arg options", async () => {
+  it("invokes anthropic.messages.stream with adaptive thinking, tool_choice auto, AND signal in second-arg options", async () => {
     const stream = makeFakeStream({
       thinkingDeltas: [],
       toolInput: VALID_TOOL_INPUT,
@@ -269,7 +269,7 @@ describe("runStrategyGenerationStreaming", () => {
 
     const mockCall = (client.messages.stream as any).mock.calls[0];
     const [params, options] = mockCall;
-    expect(params.thinking).toEqual({ type: "enabled", budget_tokens: 8192 });
+    expect(params.thinking).toBeUndefined();
     expect(params.tool_choice).toEqual({ type: "auto" });
     expect(params.tools).toBeDefined();
     expect(options).toBeDefined();
@@ -285,7 +285,7 @@ describe("runStrategyGenerationStreaming", () => {
       await runStrategyGenerationStreaming(
         client, ctx.aiMessages, ctx.planStart, ctx.planEnd,
         { thinking: vi.fn(), drafting: vi.fn() }, vi.fn(),
-        new AbortController().signal,
+        new AbortController().signal, "", "claude-sonnet-4-6",
       );
       const callArgs = (client.messages.stream as any).mock.calls[0][0];
       expect(callArgs.thinking.budget_tokens).toBe(4096);

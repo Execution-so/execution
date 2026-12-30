@@ -38,7 +38,7 @@ describe("DriftSignalsExplainer", () => {
     expect(screen.getByText("Activity")).toBeInTheDocument();
     expect(screen.getByText("GitHub + KRs")).toBeInTheDocument();
     expect(screen.getByText("GitHub")).toBeInTheDocument();
-    expect(screen.getByText("Slack")).toBeInTheDocument();
+    expect(screen.getByText("Pace chats")).toBeInTheDocument();
     expect(screen.getByText("Owners")).toBeInTheDocument();
   });
 

@@ -1,5 +1,12 @@
 # Self-hosted release notes
 
+## Release candidate · 2026-12-30
+
+- Follow the [first-run guide](README.md#first-run) to explore a sample plan or connect a GitHub pull request to a goal.
+- Signing out now works with an empty logout request. Task filters and the New task form use the same compact controls.
+- Pace can look up multiple Linear issue IDs in one request. If a built-in task shares an ID, specify which tracker to use.
+- Run `npm run verify` with a prepared disposable test database to check a contribution and build this edition.
+
 ## Release candidate · 2026-12-25
 
 Start with a working plan even without an AI provider. Quick start lets you enter three goals, connect a GitHub App and assign a pull request to a goal. You can also start with sample data.

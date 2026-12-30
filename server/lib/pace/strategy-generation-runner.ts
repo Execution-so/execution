@@ -48,6 +48,7 @@ interface StrategyPayloadOf<KeyResult> {
 export type ModelStrategyPayload = StrategyPayloadOf<{
   title: string;
   target: string;
+  targetQuote?: string;
   unit?: string;
   baseline?: string;
   readKey?: string;
@@ -61,6 +62,7 @@ export type ModelStrategyPayload = StrategyPayloadOf<{
 export type LegacyStrategyPayload = StrategyPayloadOf<{
   title: string;
   target: string;
+  targetQuote?: string;
   unit?: string;
   baseline: string | null;
   read?: MetricRead;

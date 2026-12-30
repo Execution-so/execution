@@ -22,8 +22,7 @@
     "test:client:watch": "vitest --config client/vitest.config.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "verify": "bash script/verify.sh",
-    "hooks:install": "ln -sf ../../script/git-hooks/pre-push .git/hooks/pre-push && echo 'pre-push hook installed'"
+    "verify": "npm run check && npm test && npm run test:client && npm run build"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.72.1",

@@ -33,5 +33,6 @@ export function formatKrAmount(value: string | number | null | undefined, unit?:
   const prefix = CURRENCY_PREFIX[u.toLowerCase()];
   if (prefix) return `${prefix}${num}`;
   if (u === "%") return `${num}%`;
+  if (n === 1 && /^(days|weeks|months|years|hours|minutes|seconds|users|customers|tickets|jobs)$/i.test(u)) return num + " " + u.slice(0, -1);
   return u ? `${num} ${u}` : num;
 }

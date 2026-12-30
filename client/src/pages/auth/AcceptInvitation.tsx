@@ -182,8 +182,8 @@ export default function AcceptInvitation() {
     <div className="mt-5" data-testid="invited-goals">
       <p className="caption">
         {goals.length === 1
-          ? "You were named the owner of this Key Result. It becomes yours when you join."
-          : "You were named the owner of these Key Results. They become yours when you join."}
+          ? "When you join, you will own this Key Result. Your workspace role stays separate."
+          : "When you join, you will own these Key Results. Your workspace role stays separate."}
       </p>
       <ul className="mt-2 list-disc pl-5">
         {goals.map((goal, i) => (
@@ -240,7 +240,7 @@ export default function AcceptInvitation() {
           <>
             <h1 className="display text-(length:--step-4) mt-4">Join {inviteInfo.workspaceName}</h1>
             <p className="caption mt-3">
-              You have been invited as {inviteInfo.role === "admin" ? "an" : "a"}{" "}
+              You have been invited as {/^[aeiou]/i.test(inviteInfo.role) ? "an" : "a"}{" "}
               <strong>{inviteInfo.role}</strong>. This email already has an account, so sign in to join.
             </p>
             <div className="mt-4">
@@ -294,7 +294,7 @@ export default function AcceptInvitation() {
           <>
             <h1 className="display text-(length:--step-4) mt-4">Join {inviteInfo.workspaceName}</h1>
             <p className="caption mt-3">
-              You have been invited as {inviteInfo.role === "admin" ? "an" : "a"}{" "}
+              You have been invited as {/^[aeiou]/i.test(inviteInfo.role) ? "an" : "a"}{" "}
               <strong>{inviteInfo.role}</strong>. Set up your account to get started.
             </p>
             <div className="mt-4">

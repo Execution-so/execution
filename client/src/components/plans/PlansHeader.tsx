@@ -41,7 +41,7 @@ export function PlansHeader({
     >
       <div style={{ minWidth: 0, flex: 1 }}>
         <p className="eyebrow mb-1.5">
-          {totals.plans} PLANS &middot; {totals.krs} KEY RESULTS &middot; {totals.initiatives} INITIATIVES
+          {totals.plans} {totals.plans === 1 ? "PLAN" : "PLANS"} &middot; {totals.krs} {totals.krs === 1 ? "KEY RESULT" : "KEY RESULTS"} &middot; {totals.initiatives} {totals.initiatives === 1 ? "INITIATIVE" : "INITIATIVES"}
         </p>
 
         <div className="flex items-center gap-3.5 flex-wrap">

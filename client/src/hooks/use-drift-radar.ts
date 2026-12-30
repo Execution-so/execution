@@ -22,9 +22,10 @@ export type DriftSeverity = "low" | "medium" | "high";
 export type DriftFindingStatus = "new" | "acknowledged" | "snoozed" | "resolved" | "accepted";
 
 export interface DriftBreakdown {
-  goal: number;
-  execution: number;
-  momentum: number;
+  version?: number;
+  goal: number | null;
+  execution: number | null;
+  momentum: number | null;
   ownerEngagement: number;
   focus: number | null;
   effectiveWeights?: Record<string, number>;
@@ -290,7 +291,15 @@ export function useDriftFindingMutations() {
       if (!res.ok) throw new Error("Failed to recompute drift radar");
       return res.json();
     },
-    onSuccess: invalidate,
+    onSuccess: () => {
+      // Refresh the initiative popover, Focus panel and cached explanations as well.
+      const base = `/api/workspaces/${workspaceId}/drift-radar/`;
+      return queryClient.invalidateQueries({
+        predicate: ({ queryKey: [key, ws] }) =>
+          (typeof key === "string" && key.startsWith(base)) ||
+          (key === "drift-finding-pace-narrative" && ws === workspaceId),
+      });
+    },
   });
 
   return { snooze, acknowledge, resolve, accept, recompute };

@@ -25,11 +25,12 @@ const SIGNALS: DriftSignalDef[] = [
   { name: "Goal Drift", weight: 15, dot: "bg-(--drift)", need: "Activity" },
   { name: "Execution Drift", weight: 30, dot: "bg-(--caution)", need: "GitHub + KRs" },
   { name: "Momentum Drift", weight: 25, dot: "bg-(--caution)", need: "GitHub" },
-  { name: "Focus Drift", weight: 20, dot: "bg-(--ed-accent)", need: "Slack" },
+  { name: "Focus Drift", weight: 20, dot: "bg-(--ed-accent)", need: "Pace chats" },
   { name: "Owner Engagement", weight: 10, dot: "bg-(--ed-accent)", need: "Owners" },
 ];
 
-export function DriftSignalsExplainer() {
+export function DriftSignalsExplainer({ full = true }: { full?: boolean }) {
+  const visible = full ? SIGNALS : SIGNALS.slice(0, 2);
   return (
     <section
       data-testid="drift-signals-explainer"
@@ -37,13 +38,13 @@ export function DriftSignalsExplainer() {
       className="card px-4 pb-4"
     >
       <div className="rulehead mt-4">
-        <h2 id="drift-signals-title">The 5 drift signals</h2>
+        <h2 id="drift-signals-title">The {visible.length} drift signals</h2>
       </div>
       <p className="caption mb-3">
         Pace blends these into a single Drift Score so you catch problems before your next check-in.
       </p>
       <ul className="flex flex-col gap-2">
-        {SIGNALS.map((signal) => (
+        {visible.map((signal) => (
           <li
             key={signal.name}
             data-testid={`drift-signal-${signal.name.toLowerCase().replace(/\s+/g, "-")}`}
@@ -51,7 +52,7 @@ export function DriftSignalsExplainer() {
           >
             <span className={`dot ${signal.dot}`} aria-hidden="true" />
             <span className="flex-1 text-(length:--step--1) text-(--ink-1)">{signal.name}</span>
-            <span className="caption font-mono">{signal.weight}%</span>
+            {full && <span className="caption font-mono">{signal.weight}%</span>}
             <span className="caption font-mono min-w-[78px] text-right">{signal.need}</span>
           </li>
         ))}

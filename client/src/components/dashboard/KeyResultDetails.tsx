@@ -16,6 +16,7 @@ import { tokens } from "@/lib/design-tokens";
 import { formatInUserTz } from "@/lib/format-date";
 import { useFormattedDate } from "@/hooks/use-formatted-date";
 import { krDetailCopy } from "@/lib/copy/krDetail";
+import { formatKrAmount } from "@/lib/format-metric";
 import { KrProgressChart } from "./KrProgressChart";
 import type { ChartPoint } from "./KrProgressChart.helpers";
 import { useKRCheckins, useKrInitiatives, useUpdateKeyResult } from "@/hooks/use-api";
@@ -323,7 +324,7 @@ export function KeyResultDetails({
             </button>
             <div className="crumb flex items-center gap-2 min-w-0 flex-1">
               {planName && <span className="truncate max-w-[200px]">{planName}</span>}
-              {objectiveTitle && (
+              {objectiveTitle && objectiveTitle !== planName && (
                 <>
                   <span>/</span>
                   <span className="truncate max-w-[300px]">{objectiveTitle}</span>
@@ -378,9 +379,8 @@ export function KeyResultDetails({
                   <span className="mono text-(--ink-3)">
                     {effectiveCurrentValue == null
                       ? krDetailCopy.empty.notMeasured
-                      : `${formatKRValue(effectiveCurrentValue)}${displayUnit}`}{" "}
-                    -&gt; {formatKRValue(keyResult.target)}
-                    {displayUnit}
+                      : formatKrAmount(effectiveCurrentValue, displayUnit)}{" "}
+                    → {formatKrAmount(keyResult.target, displayUnit)}
                   </span>
                 </h1>
               </SheetTitle>
@@ -402,7 +402,7 @@ export function KeyResultDetails({
                     color: tokens.fg[3],
                   }}
                 >
-                  {krValueLabel(effectiveCurrentValue, krDetailCopy.empty.notMeasured)} / {formatKRValue(keyResult.target)} {displayUnit}
+                  {krValueLabel(effectiveCurrentValue, krDetailCopy.empty.notMeasured)} / {formatKrAmount(keyResult.target, displayUnit)}
                 </span>
                 <span style={{ font: '400 11.5px/1 var(--sans)', color: tokens.fg.muted }}>
                   Owner {keyResult.ownerName ?? "unknown"}
@@ -475,24 +475,26 @@ export function KeyResultDetails({
                     <span style={{ width: 10, height: 2, background: tokens.status.successLight, borderRadius: 1 }} />
                     {krDetailCopy.chart.target}
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span style={{ width: 10, height: 2, background: tokens.accent.pink, borderRadius: 1 }} />
-                    {krDetailCopy.chart.forecast}
-                  </span>
+                  {chartPoints.length >= 2 && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span style={{ width: 10, height: 2, background: tokens.accent.pink, borderRadius: 1 }} />
+                      {krDetailCopy.chart.forecast}
+                    </span>
+                  )}
                 </div>
               </div>
 
               {chartPoints.length > 0 ? (
                 <KrProgressChart
                   points={chartPoints}
-                  targetLabel={formatKRValue(keyResult.target)}
+                  targetLabel={formatKrAmount(keyResult.target, displayUnit)}
                   showForecast
                 />
               ) : (
                 <>
                   <KrProgressChart
                     points={[]}
-                    targetLabel={formatKRValue(keyResult.target)}
+                    targetLabel={formatKrAmount(keyResult.target, displayUnit)}
                     baselineOnly
                   />
                   <div className="flex items-center justify-between flex-wrap gap-3 mt-3">
@@ -532,8 +534,8 @@ export function KeyResultDetails({
                 />
                 <FooterStat
                   label={krDetailCopy.footer.current}
-                  value={krValueLabel(effectiveCurrentValue, krDetailCopy.empty.notMeasured)}
-                  sub={progress == null ? null : `${progress}%`}
+                  value={effectiveCurrentValue == null ? krDetailCopy.empty.notMeasured : formatKrAmount(effectiveCurrentValue, displayUnit)}
+                  sub={progress == null ? null : `Progress ${progress}%`}
                   subColor={tokens.accent.violetLight}
                   barWidth={progress ?? 0}
                   barColor={tokens.accent.violet}
@@ -542,7 +544,7 @@ export function KeyResultDetails({
                 />
                 <FooterStat
                   label={krDetailCopy.footer.target}
-                  value={formatKRValue(keyResult.target)}
+                  value={formatKrAmount(keyResult.target, displayUnit)}
                   sub={null}
                   barWidth={0}
                   barColor={tokens.border.default}

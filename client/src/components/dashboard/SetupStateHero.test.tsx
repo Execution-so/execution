@@ -233,7 +233,7 @@ describe("SetupStateHero", () => {
     // PaceSays uses data-testid="pace-says" by default
     const paceSays = screen.getByTestId("pace-says");
     expect(paceSays).toBeInTheDocument();
-    expect(paceSays.textContent).toContain("Focus Drift");
+    expect(paceSays.textContent).toContain("Connect a tool");
   });
 
   it("with Drift Radar off, promises no drift signals and no member cap (Cloud Free, self-host)", () => {
@@ -241,7 +241,7 @@ describe("SetupStateHero", () => {
     const hero = screen.getByTestId("setup-state-hero");
     expect(hero.textContent).not.toMatch(/drift signals|Focus Drift|drift findings|free tier/i);
     expect(hero.textContent).toContain("stale check-ins, at-risk KRs and blocked work");
-    expect(screen.getByTestId("pace-says").textContent).toContain("Start with GitHub");
+    expect(screen.getByTestId("pace-says").textContent).toContain("Connect a tool");
   });
 
   // fails_when=a workspace whose plan came from the quick start or the sample

@@ -66,7 +66,7 @@ describe("refused writes in a locked workspace", () => {
       .catch(() => {});
     expect(toastSpy).not.toHaveBeenCalled(); // an allowed write's own failure
     await fail("Failed to create conversation");
-    expect(toastSpy).toHaveBeenCalledWith(expect.stringContaining("deleted 90 days after the trial or plan ends"), { id: "trial-ended" });
+    expect(toastSpy).toHaveBeenCalledWith(expect.stringContaining("deleted at least 90 days after the trial or plan ends"), { id: "trial-ended" });
     localStorage.removeItem("currentWorkspaceId");
   });
 });

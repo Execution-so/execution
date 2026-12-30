@@ -67,7 +67,7 @@ export function DraftFooter({
           disabled={disableAll}
           data-testid="footer-commit"
         >
-          {isCommitting ? "Saving…" : "Save & open workspace"}
+          {isCommitting ? "Saving…" : "Save & open plan"}
         </button>
       </div>
     </div>

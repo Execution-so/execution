@@ -92,7 +92,10 @@ export function IntegrationsCatalog({ workspaceId, workspaceRole, readOnly }: Pr
   // Partition the browse page into Recommended / Browse. (Connected comes from the
   // dedicated connectedEntries query above - the page's own `connected` bucket is
   // a strict subset and would miss off-page connected apps.)
-  const { recommended, browse } = useMemo(() => partitionCatalog(entries), [entries]);
+  const { recommended, browse } = useMemo(() => {
+    const groups = partitionCatalog(entries);
+    return { ...groups, recommended: [...groups.recommended].sort((a, b) => Number(!!a.lockedBy) - Number(!!b.lockedBy)) };
+  }, [entries]);
 
   // D10: only open the connect modal for connectable tiles.
   function openModal(e: CatalogEntryWire) {

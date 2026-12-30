@@ -2210,23 +2210,8 @@ export async function getOrCreatePulseConversation(
   userId: string,
   phase: string = "chat"
 ) {
-  // Try to find existing conversation matching the requested phase
-  const existing = await db
-    .select()
-    .from(pulseConversations)
-    .where(
-      and(
-        eq(pulseConversations.workspaceId, workspaceId),
-        eq(pulseConversations.userId, userId),
-        eq(pulseConversations.phase, phase)
-      )
-    )
-    .orderBy(desc(pulseConversations.updatedAt))
-    .limit(1);
-
-  if (existing[0]) {
-    return existing[0];
-  }
+  const existing = await findPulseConversation(workspaceId, userId, phase);
+  if (existing) return existing;
 
   // Create new conversation
   const result = await db
@@ -2234,6 +2219,13 @@ export async function getOrCreatePulseConversation(
     .values({ workspaceId, userId, phase })
     .returning();
   return result[0];
+}
+
+export async function findPulseConversation(workspaceId: string, userId: string, phase: string) {
+  const [row] = await db.select().from(pulseConversations)
+    .where(and(eq(pulseConversations.workspaceId, workspaceId), eq(pulseConversations.userId, userId), eq(pulseConversations.phase, phase)))
+    .orderBy(desc(pulseConversations.updatedAt)).limit(1);
+  return row;
 }
 
 export async function getPulseMessages(

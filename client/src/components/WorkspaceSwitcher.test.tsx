@@ -26,7 +26,7 @@ describe("the new-workspace dialog's trial note", () => {
     edition.sellsPlans = true;
     open();
     expect(screen.getByTestId("new-workspace-trial-note")).toHaveTextContent(
-      "This workspace starts with a 14 day Team trial. After the trial it becomes read-only until an owner or admin picks a plan. Without a plan, workspace data is deleted after 90 days.",
+      "This workspace starts with a 14 day Team trial. After the trial it becomes read-only until an owner or admin picks a plan. Without a plan, workspace data may be deleted after at least 90 days.",
     );
   });
 

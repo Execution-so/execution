@@ -24,6 +24,10 @@ describe("formatKrAmount", () => {
     expect(formatKrAmount("1000000", "$")).toBe("$1,000,000");
     expect(formatKrAmount(5, "usd")).toBe("$5");
   });
+  it("uses singular time units without changing the saved unit", () => {
+    expect(formatKrAmount("1.00", "days")).toBe("1 day");
+    expect(formatKrAmount(2, "days")).toBe("2 days");
+  });
   it("attaches %", () => {
     expect(formatKrAmount("12.5", "%")).toBe("12.5%");
   });

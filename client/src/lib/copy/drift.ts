@@ -1,7 +1,7 @@
 export const driftCopy = {
   title: "Drift Radar",
   subtitle:
-    "The early-warning layer that keeps the loop closed. Pace reads your initiatives against five signals and shows which ones are drifting from their Key Results.",
+    "Compare progress, check-ins and linked work to see where delivery is slipping.",
   guideLink: "Learn how it works",
   recompute: "Recompute now",
   tabs: {
@@ -10,12 +10,11 @@ export const driftCopy = {
     signalLog: "Signal log",
   },
   signals: {
-    sectionLabel: "Signal coverage",
-    target: { label: "Target drift", description: "KR target vs. actual trajectory" },
-    commit: { label: "Commit drift", description: "GitHub activity vs. expected pace" },
-    krLink: { label: "KR link drift", description: "Initiatives drifting from their parent KR" },
-    owner: { label: "Owner engagement", description: "Owner check-in cadence and responsiveness" },
-    rhythm: { label: "Rhythm drift", description: "Sync cadence and decision velocity" },
+    goal: { label: "Schedule", description: "Progress against dates and blockers" },
+    execution: { label: "Check-ins", description: "Delay against each Key Result's cadence" },
+    momentum: { label: "Slowdown", description: "Change across two 14-day windows" },
+    ownerEngagement: { label: "Inactivity", description: "Time since the last work update" },
+    focus: { label: "Focus", description: "Workspace attention in Pace" },
   },
   finding: {
     paceSaysFallback: "Reviewing this would take roughly 5 minutes.",
@@ -36,3 +35,6 @@ export const driftCopy = {
     },
   },
 } as const;
+
+export type SignalKey = keyof typeof driftCopy.signals;
+export const signalKeys = Object.keys(driftCopy.signals) as SignalKey[];

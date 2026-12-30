@@ -15,7 +15,7 @@ export const onboardingCopy = {
     // above the composer, and as Pace's line if a reply or a draft is refused.
     // Never on Cloud: there a missing key is ours to fix, so Pace says aiUnavailable.
     aiNotConfigured:
-      "Pace has no AI key on this server yet, so this interview cannot run. Add a key to the server's .env file (see .env.example) and restart it. You can also start below with three Key Results or with sample data, and add a key later.",
+      "Pace has no AI key on this server yet, so this interview cannot run. Add a key to the server's .env file (see .env.example) and restart it. You can also start below with one to three Key Results or with sample data, and add a key later.",
     sampleData: {
       prompt: "Want to look around first?",
       action: "Start with sample data",
@@ -25,16 +25,16 @@ export const onboardingCopy = {
     // The way in with no interview, offered under the composer in every edition.
     quickStart: {
       prompt: "Rather write your goals yourself?",
-      action: "Start with three Key Results",
+      action: "Start with one to three Key Results",
     },
   },
   // /onboarding/goals: Key Results first, then GitHub, then pull requests.
   quickStart: {
     stamp: "Quick start",
     eyebrow: "Setup",
-    title: "Three Key Results, then the pull requests that serve them.",
+    title: "Start with one to three Key Results.",
     intro:
-      "Write the numbers your team is moving, connect GitHub, and each pull request shows under the Key Result it serves. Everything here can be changed later from Plans.",
+      "Enter at least one goal. Optionally connect GitHub, then match pull requests to goals yourself or ask Pace to sort them. Everything here can be changed later from Plans.",
     loadFailed: "This page could not load what is already set up. Reload to try again.",
     keyResults: {
       heading: "1. Key Results",
@@ -68,8 +68,8 @@ export const onboardingCopy = {
         `If it is someone who is not here yet, their email address sends them an invitation in your name to join ${workspace}. Nothing is sent until you press the button, and you stay the owner until they join.`,
       send: "Send the invitation",
       sending: "Sending",
-      sent: (email: string) => `Invitation sent to ${email}. They become the owner when they join.`,
-      made: (email: string) => `Invitation made for ${email}. They become the owner when they join.`,
+      sent: (email: string) => `Invitation sent to ${email}. They join as a workspace editor and take ownership of the selected Key Results.`,
+      made: (email: string) => `Invitation made for ${email}. They join as a workspace editor and take ownership of the selected Key Results.`,
       errors: {
         invalid: "Enter an email address.",
         member: "That person is already in this workspace. The Key Result's own page can make them its owner.",
@@ -100,7 +100,7 @@ export const onboardingCopy = {
   },
   success: {
     editableHint:
-      "This is a draft. You can edit any objective, key result or initiative later from Plans.",
+      "Edit Objectives and Key Results later in Plans. After saving, open a Key Result to add an Initiative.",
     // A draft Key Result's caption: where its baseline came from. A number the
     // user stated gets no caption.
     baselineRead: (source: string) => `Baseline read from ${source}`,

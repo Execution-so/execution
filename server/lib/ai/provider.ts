@@ -2,7 +2,7 @@
 // constructed here - nowhere else. Tests mock "@anthropic-ai/sdk" by module
 // path; this module must keep importing it so those mocks keep intercepting.
 import Anthropic from "@anthropic-ai/sdk";
-import { AI_MODELS } from "../ai-models";
+import { AI_MODELS, usesAdaptiveSonnet } from "../ai-models";
 import { SOVEREIGN_NEEDS_OPENAI_COMPAT } from "./policy";
 
 export type ModelRole = "interface" | "engine";
@@ -21,10 +21,36 @@ export interface ModelClient {
 export interface ResolvedModel {
   client: ModelClient;
   modelId: string;
-  /** "anthropic" clients are real SDK instances (streaming/thinking capable);
+  /** "anthropic" clients wrap the SDK (streaming/thinking capable);
    *  "openai-compat" clients support messages.create only. Callers that need
    *  streaming (strategy generation) must branch on this. */
   provider: "anthropic" | "openai-compat";
+}
+
+// Sonnet 5.6 always uses adaptive thinking and only accepts auto or none.
+// Keep the requested tool explicit in the prompt and validate its output at the caller.
+export function sonnetRequest(p: Anthropic.MessageCreateParamsNonStreaming): Anthropic.MessageCreateParamsNonStreaming {
+  if (!usesAdaptiveSonnet(p.model)) return p;
+  const { thinking, temperature, top_k, top_p, tool_choice, ...rest } = p;
+  if (tool_choice?.type !== "tool" && tool_choice?.type !== "any") return { ...rest, tool_choice };
+  const instruction = "Respond by calling " + (tool_choice.type === "tool" ? tool_choice.name : "one of the provided tools") + ". Return the result through the tool only.";
+  return {
+    ...rest,
+    system: typeof p.system === "string" ? p.system + "\n\n" + instruction
+      : [...(p.system ?? []), { type: "text", text: instruction }],
+    tool_choice: { type: "auto", disable_parallel_tool_use: true },
+  };
+}
+
+function anthropicClient(apiKey: string) {
+  const sdk = new Anthropic({ apiKey });
+  return {
+    messages: {
+      create: (params: Anthropic.MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }) =>
+        sdk.messages.create(sonnetRequest(params), options),
+      stream: (...args: Parameters<typeof sdk.messages.stream>) => sdk.messages.stream(...args),
+    },
+  };
 }
 
 function envAnthropicKey(): string | undefined {
@@ -175,7 +201,7 @@ export async function getModelClient(
     }
     if (cfg.byokProviderKey) {
       return {
-        client: new Anthropic({ apiKey: cfg.byokProviderKey }),
+        client: anthropicClient(cfg.byokProviderKey),
         modelId: cfg.policy?.models[role] ?? modelIdFor(role),
         provider: "anthropic",
       };
@@ -206,6 +232,6 @@ export async function getModelClient(
   // (4) platform default.
   const apiKey = envAnthropicKey();
   if (!apiKey) throw new Error("AI not configured - set MY_ANTHROPIC_KEY (or ANTHROPIC_API_KEY)");
-  return { client: new Anthropic({ apiKey }), modelId: modelIdFor(role), provider: "anthropic" };
+  return { client: anthropicClient(apiKey), modelId: modelIdFor(role), provider: "anthropic" };
 }
 

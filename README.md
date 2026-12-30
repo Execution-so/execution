@@ -1,40 +1,46 @@
 # Execution.so
 
-Execution.so links company goals to the work that ships. Plans hold objectives and key results, initiatives carry the work, and connectors to GitHub, Linear and Jira show whether the work is moving the goals. Pace, the built-in AI assistant, answers questions about all of it with your own model key.
+**See which pull requests support a goal, then check whether the number moved.**
 
-This repository is the free edition, under the AGPL-3.0 licence. You can run it on your own server for any number of users.
+Execution.so is a self-hosted planning tool for one team with unlimited users. Set measurable goals, connect GitHub, Linear or Jira, and track progress alongside the work you ship. You can also use the built-in task board and roadmap on their own.
 
-[Release notes](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md) · [Backup and restore](docs/backup.md)
+The code is free under [AGPL-3.0](LICENSE). You provide the server. No Cloud account or AI key is required. To use Pace, the optional AI assistant, connect your own model provider or local model.
+
+[Install](#install) · [Connect GitHub](docs/connectors.md) · [Release notes](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md) · [Backup and restore](docs/backup.md)
+
+![Sample plan showing three objectives, their Key Results and progress toward each target](docs/screenshots/plan.png)
 
 ## Install
 
-You need Docker with Docker Compose 2.24 or newer.
+Use Docker with Docker Compose 2.24 or newer. Run these commands on the computer where you want to try the app.
 
 ```bash
-git clone https://github.com/execution-so/execution.git
+git clone https://github.com/Execution-so/execution.git
 cd execution
 docker compose up -d
 ```
 
-If you downloaded the source archive, extract it and run `docker compose up -d` from the directory containing `docker-compose.yml`. No Git checkout is needed.
+The first build takes a few minutes. Open [localhost:3000](http://localhost:3000) and create the first account. Docker starts PostgreSQL and the app generates its own secrets. If the page is still loading, check `docker compose logs --tail=50 app`.
 
-The first start builds the app, which takes a few minutes. Then open http://localhost:3000 and create the first account. That account owns the workspace, and sign up closes behind it: everyone after joins by an invite link from **Settings**, **Team members**.
+**Create the owner account before exposing the server.** By default only this computer can reach it. Registration closes after the first account. Invite teammates from **Settings** under **Team members**. For a remote server, see [Settings](#settings) and set `APP_URL` before connecting GitHub.
 
-Nothing else is required. The server creates its database, and it generates its own secrets on first start.
+If you downloaded a source archive, extract it and run `docker compose up -d` in the folder containing `docker-compose.yml`.
 
 ### First run
 
-Quick start opens first. You can enter goals or explore a sample plan without an AI key. With a key you can also ask Pace to interview you and draft a plan.
+Choose a path in Quick Start.
 
-- **Start with three Key Results.** Write up to three numbers your team wants to move and connect GitHub. The pull requests your team opens then show under the Key Result each one serves. Connecting needs a GitHub App for your server, and the same page has GitHub create it with you in two steps ([docs/connectors.md](docs/connectors.md) has the details); your Key Results are saved either way.
-- **Start with sample data.** It fills the workspace with one sample plan that you can delete later.
+- **Explore a sample plan.** Load the example above, open an objective and inspect its Key Results. Open **Initiatives** to see which projects are blocked. You can delete the sample plan later.
+- **Use your own goals.** Enter up to three Key Results. You can save them and record a check-in without connecting any tools. If you configure Pace, you can also ask it to draft a plan.
 
-### Try one complete workflow
+### Link your first pull request
 
-1. Enter three goals in Quick start and save them. For example, enter “Trial activations” with a start of 10 and a target of 20. If you have no GitHub account, continue to the dashboard and record a check-in.
-2. To try pull requests, open the app at the exact address in `APP_URL`. From the first workspace, create a GitHub App, approve its read permissions and choose a repository with a recent pull request. [Connector setup](docs/connectors.md) also covers organization access.
-3. Find that pull request, choose the goal it supports and reload. It should stay under that goal. Leave unrelated work unassigned.
-4. Add an AI key when you want to try Pace. Ask “Which pull requests support Trial activations?” and compare the answer with your list.
+1. Save a Key Result such as “Trial activations” with a starting value of 10 and a target of 20.
+2. In Quick Start, create a GitHub App for this installation. Use the same address as `APP_URL`, which defaults to `http://localhost:3000`. Approve read access for a repository with a recent pull request. See [connector setup](docs/connectors.md) for organization permissions.
+3. Find the pull request and select “Trial activations”. Reload to check that the assignment is still there. Leave unrelated work unassigned.
+4. When fresh activation data arrives, record a check-in. Linking a pull request identifies the work behind a goal. The check-in measures the result.
+
+![Initiatives showing project status with linked Key Results and a blocked churn interview program](docs/screenshots/initiatives.png)
 
 ### Settings
 
@@ -104,7 +110,7 @@ TELEMETRY_DISABLED=true
 
 ## Free and paid
 
-The free edition runs on your own server. Hosted workspaces start with a 14-day Team trial, then require a paid plan. Some features in the paid column require Business.
+The free edition runs on your own server. Execution.so Cloud is invitation-only. Invited workspaces start with a 14-day Team trial, then require a paid plan. Some features in the paid column require Business.
 
 | Area | Free (self-hosted) | Paid (Execution.so Cloud) |
 | --- | --- | --- |

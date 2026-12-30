@@ -176,7 +176,8 @@ describe("InitiativeDriftPill", () => {
     );
     fireEvent.click(await screen.findByTestId("initiative-drift-pill"));
     await screen.findByText("Execution");
-    expect(screen.queryByText("Focus")).not.toBeInTheDocument();
+    expect(screen.getByText("Focus")).toBeInTheDocument();
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
   });
 
   it("indicates snoozed state in pill label", async () => {

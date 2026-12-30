@@ -78,7 +78,7 @@ export async function queryContext(
         ],
       });
 
-      const text = response.content[0]?.type === "text" ? response.content[0].text : "";
+      const text = response.content.find(block => block.type === "text")?.text ?? "";
       result.relevanceSummary = text;
 
       await consumeTokens({

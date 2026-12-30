@@ -8,6 +8,7 @@ import { OnboardingToolCard, type ToolCardState } from "./OnboardingToolCard";
 import { StepStrip } from "./parts/StepStrip";
 import { PostHogProjectPicker } from "@/edition";
 import { BrandMark } from "@/components/public/BrandMark";
+import { firstTierWith, tierName } from "@shared/tiers";
 import type { CatalogEntryWire } from "@shared/integration-catalog";
 
 const GROUPS: RosterGroup[] = ["EXECUTION & DELIVERY", "REVENUE & GROWTH", "COMMS & DOCS"];
@@ -103,7 +104,7 @@ export function OnboardingConnect({ workspaceId, composioConnectEnabled, onAdvan
   const advance = () => onAdvance(nextScreenAfterConnect(connectedCount) as "reading" | "processing");
 
   const isSearching = search.length > 0;
-  const searchEntries = (searchResults.data?.entries ?? []).filter((e) => !e.lockedBy);
+  const searchEntries = searchResults.data?.entries ?? [];
 
   return (
     <div className="min-h-dvh bg-(--paper) flex flex-col">
@@ -146,13 +147,13 @@ export function OnboardingConnect({ workspaceId, composioConnectEnabled, onAdvan
             </p>
           </div>
 
-          {/* SEARCH - placeholder carries the live total. */}
-          <input
+          <label className="label mt-6" htmlFor="setup-search">Search integrations</label>
+          <input id="setup-search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder={`Search ${total} integrations…`}
             aria-label="Search integrations"
-            className="input mt-6"
+            className="input mt-1"
           />
 
           {/* BODY: search → flat grid; else → curated roster, one column per group. */}
@@ -164,7 +165,11 @@ export function OnboardingConnect({ workspaceId, composioConnectEnabled, onAdvan
                 </p>
               ) : (
                 <div className="grid gap-3 md:grid-cols-3">
-                  {searchEntries.map((e) => (
+                  {searchEntries.map((e) => e.lockedBy ? (
+                    <div key={e.catalogKey} className="rounded-lg border border-(--rule) p-4">
+                      <strong>{e.displayName}</strong><p className="caption">Available on {tierName(firstTierWith(e.lockedBy))}</p>
+                    </div>
+                  ) : (
                     <OnboardingToolCard
                       key={e.catalogKey}
                       tool={e}

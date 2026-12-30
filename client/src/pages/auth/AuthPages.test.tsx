@@ -196,7 +196,7 @@ describe("auth utility pages render inside the editorial shell", () => {
     );
     renderWithProviders(<AcceptInvitation />, { initialPath: "/invitations/t" });
     const goals = await screen.findByTestId("invited-goals");
-    expect(goals).toHaveTextContent("You were named the owner of these Key Results. They become yours when you join.");
+    expect(goals).toHaveTextContent("When you join, you will own these Key Results. Your workspace role stays separate.");
     expect(Array.from(goals.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
       "Cut checkout errors to 1%",
       "Ship the mobile beta",
@@ -211,7 +211,7 @@ describe("auth utility pages render inside the editorial shell", () => {
     );
     renderWithProviders(<AcceptInvitation />, { initialPath: "/invitations/t" });
     expect(await screen.findByTestId("invited-goals")).toHaveTextContent(
-      "You were named the owner of this Key Result. It becomes yours when you join.",
+      "When you join, you will own this Key Result. Your workspace role stays separate.",
     );
   });
 

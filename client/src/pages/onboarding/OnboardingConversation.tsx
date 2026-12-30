@@ -6,7 +6,8 @@ import { ProfileField } from "./parts/ProfileField";
 import { Bubble, type BubbleChip } from "./parts/Bubble";
 import { StepStrip } from "./parts/StepStrip";
 import { stateToProfile } from "./state-to-profile";
-import type { OnboardingExtractedState } from "@shared/onboarding";
+import { KrDraftRow } from "./parts/KrDraftRow";
+import type { OnboardingDraftSummary, OnboardingExtractedState } from "@shared/onboarding";
 import { BrandMark } from "@/components/public/BrandMark";
 import { onboardingCopy } from "@/lib/copy/onboarding";
 
@@ -18,10 +19,11 @@ interface Message {
 }
 
 interface Props {
+  review?: OnboardingDraftSummary | null;
+  onReturn?: () => void;
+  selfHosted?: boolean;
   messages: Message[];
   extractedState: OnboardingExtractedState;
-  questionNumber: number;
-  totalQuestions: number;
   inputValue: string;
   onInputChange: (v: string) => void;
   onSend: () => void;
@@ -46,8 +48,7 @@ function relativeTime(timestamp: Date): string {
 export function OnboardingConversation({
   messages,
   extractedState,
-  questionNumber,
-  totalQuestions,
+  review, onReturn, selfHosted,
   inputValue,
   onInputChange,
   onSend,
@@ -101,7 +102,11 @@ export function OnboardingConversation({
         <BrandMark withWordmark />
       </header>
 
-      <StepStrip screen="conversation" />
+      <StepStrip screen={review ? "success" : "conversation"} />
+      {!review && <div className="flex flex-wrap items-center justify-center gap-2 px-3 pb-2 caption">
+        {onboardingCopy.conversation.quickStart.prompt}
+        <Link href="/onboarding/goals" className="btn btn-line btn-sm">{onboardingCopy.conversation.quickStart.action}</Link>
+      </div>}
 
       {/* minHeight: 0 - without it this grid item's default min-height:auto inflates
           the implicit row to the aside's tall content (Strategy Profile + 9 fields),
@@ -133,7 +138,7 @@ export function OnboardingConversation({
             ))}
           </div>
           <p className="px-5 py-3.5 border-t border-(--rule) caption">
-            Your context never leaves your workspace.
+            {selfHosted ? "Your configured AI provider processes this conversation." : <>Anthropic processes your conversation and relevant workspace context. <a href="/privacy-policy" target="_blank" rel="noreferrer" className="underline">Privacy Policy</a></>}
           </p>
         </aside>
 
@@ -142,19 +147,13 @@ export function OnboardingConversation({
             <PaceOrb size={36} state="idle" />
             <div className="flex-1">
               <div className="font-semibold text-(length:--step-0)">Pace</div>
-              <div className="eyebrow mt-1 text-(--ed-accent)">
+              <div className="eyebrow mt-1 text-(--ed-accent) hidden sm:block">
                 Strategy Co-pilot
               </div>
             </div>
             <span className="stamp stamp-accent">
-              Setup · question {questionNumber} of {totalQuestions}
+              {review ? "Refine draft" : filled + " of " + total + " captured"}
             </span>
-            {/* Header progress bar. aria-valuetext deliberately announces CAPTURED
-                fields ("N of M captured") to match aria-valuenow={filled} and the
-                visual fill width (pct). This intentionally differs from the spec's
-                original "Step X of N" wording, which described the current question
-                and so disagreed with the bar's fill - see the review trail. The
-                "current question" framing still lives in the pill above. */}
             <div
               role="progressbar"
               aria-valuemin={0}
@@ -176,6 +175,15 @@ export function OnboardingConversation({
             </div>
           </div>
 
+          <details className="md:hidden px-4 py-2 caption max-h-[28dvh] overflow-auto shrink-0">
+            <summary>Review strategy profile</summary>
+            {profile.map((f, i) => <ProfileField key={f.key} label={f.label} value={f.value} idx={i} />)}
+          </details>
+          {review && <section className="px-4 py-2 max-h-[32dvh] overflow-auto shrink-0 border-b border-(--rule)">
+            <button type="button" className="btn btn-line btn-sm mb-2" disabled={isTyping} onClick={onReturn}>Return to draft</button>
+            {review.objectives.map(obj => <div key={obj.id}><strong>{obj.title}</strong>
+              {obj.keyResults.map(kr => <KrDraftRow key={kr.id} kr={kr} />)}</div>)}
+          </section>}
           <div
             ref={threadRef}
             className="flex-1 overflow-auto px-7 pt-6 pb-3.5 min-h-0"
@@ -250,14 +258,13 @@ export function OnboardingConversation({
                   Send
                 </button>
               </div>
-              <div className="mt-2 flex items-center gap-4 caption">
+              <div className="mt-2 hidden md:flex [@media(pointer:coarse)]:hidden items-center gap-4 caption">
                 <span>↵ to send</span>
                 <span>⇧↵ for new line</span>
               </div>
             </div>
             <p className="mt-2 caption text-center">
-              Pace gets you to a 70% draft in minutes. Your judgment makes it
-              yours.
+              {selfHosted ? "Your configured AI provider processes your answers." : "Anthropic processes your answers and relevant workspace context."}
             </p>
             {onUseSampleData && (
               <p className="mt-3 caption flex items-center justify-center gap-3">
@@ -274,12 +281,7 @@ export function OnboardingConversation({
                 </button>
               </p>
             )}
-            <p className="mt-3 caption flex items-center justify-center gap-3">
-              {onboardingCopy.conversation.quickStart.prompt}
-              <Link href="/onboarding/goals" className="btn btn-line btn-sm">
-                {onboardingCopy.conversation.quickStart.action}
-              </Link>
-            </p>
+
           </div>
         </main>
       </div>

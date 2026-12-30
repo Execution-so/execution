@@ -5,7 +5,7 @@ import { onboardingCopy } from "@/lib/copy/onboarding";
 import { prettySource } from "../PulledNumbers";
 
 interface KrDraftRowProps {
-  kr: Pick<OnboardingDraftKR, "title" | "target" | "unit" | "baseline" | "baselineFrom">;
+  kr: Pick<OnboardingDraftKR, "title" | "target" | "unit" | "baseline" | "baselineFrom" | "targetQuote">;
   /** Optional: rendered as an "AUTO" tag when true. Phase 2 always passes false. */
   auto?: boolean;
 }
@@ -41,9 +41,10 @@ export function KrDraftRow({ kr, auto = false }: KrDraftRowProps) {
         <path d="M7 14l4-4 4 4 5-5" />
       </svg>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", color: tokens.fg[2], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        <span style={{ display: "block", color: tokens.fg[2], overflowWrap: "anywhere" }}>
           {kr.title}
         </span>
+        {kr.targetQuote ? <details className="caption"><summary>Your target</summary><span className="break-words">“{kr.targetQuote}”</span></details> : <span className="caption block">Pace suggestion</span>}
         {caption && <span className="caption block">{caption}</span>}
       </span>
       <span style={{ font: '500 11px/1 var(--mono)', color: tokens.fg.muted, flexShrink: 0 }}>

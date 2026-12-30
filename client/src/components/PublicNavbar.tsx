@@ -69,6 +69,7 @@ export function PublicNavbar() {
           </a>
         )}
         <div className="hidden lg:flex items-center gap-2 shrink-0">
+          {requestAccessHref === "/waitlist" && <Link href="/signup" className="navlink utility-link whitespace-nowrap">Have a code?</Link>}
           <Link asChild href="/login"><a href="/login" className="navlink utility-link whitespace-nowrap px-3">Log in</a></Link>
           {requestAccessHref && <Link asChild href={requestAccessHref}><a href={requestAccessHref} className="btn btn-ink btn-sm whitespace-nowrap">{requestAccessLabel}</a></Link>}
         </div>
@@ -83,6 +84,7 @@ export function PublicNavbar() {
             {links.map((l) => (
               <Link asChild key={l.href} href={l.href} onClick={close}><a href={l.href} className={`navlink block min-h-[48px] flex items-center px-2 text-(length:--step-0) ${isCurrent(l.href) ? "text-(--ink-1)" : ""}`} aria-current={isCurrent(l.href) ? "page" : undefined}>{l.label}</a></Link>
             ))}
+            {requestAccessHref === "/waitlist" && <Link href="/signup" onClick={close} className="navlink block py-3 px-2">Have a code?</Link>}
             <Link asChild href="/login" onClick={close}><a href="/login" className="navlink block min-h-[48px] flex items-center px-2">Log in</a></Link>
             {requestAccessHref && <Link asChild href={requestAccessHref} onClick={close}><a href={requestAccessHref} className="btn btn-ink btn-block mt-3 min-h-[48px]">{requestAccessLabel}</a></Link>}
           </div>

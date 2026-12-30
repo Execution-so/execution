@@ -50,6 +50,8 @@ beforeEach(() => {
 describe("FirstTimeTour", () => {
   it("renders step 1 of 4 when gating allows", () => {
     renderWithProviders(<FirstTimeTour />, { initialPath: "/dashboard" });
+    expect(screen.queryByTestId("first-time-tour")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Take a quick tour" }));
     expect(screen.getByTestId("first-time-tour")).toBeInTheDocument();
     expect(screen.getByTestId("first-time-tour-step-counter").textContent).toMatch(/1\/4/);
     expect(screen.getByText(/Welcome to Momentum/)).toBeInTheDocument();
@@ -80,6 +82,7 @@ describe("FirstTimeTour", () => {
 
   it("Next advances to step 2", () => {
     renderWithProviders(<FirstTimeTour />, { initialPath: "/dashboard" });
+    fireEvent.click(screen.getByRole("button", { name: "Take a quick tour" }));
     fireEvent.click(screen.getByTestId("first-time-tour-primary"));
     expect(screen.getByTestId("first-time-tour-step-counter").textContent).toMatch(/2\/4/);
     expect(screen.getByText(/Drift Radar/)).toBeInTheDocument();
@@ -89,6 +92,7 @@ describe("FirstTimeTour", () => {
   // waits 7 days before any drift finding is built.
   it("makes no week one promise at the Drift Radar stop", () => {
     renderWithProviders(<FirstTimeTour />, { initialPath: "/dashboard" });
+    fireEvent.click(screen.getByRole("button", { name: "Take a quick tour" }));
     fireEvent.click(screen.getByTestId("first-time-tour-primary"));
     const card = screen.getByTestId("first-time-tour");
     expect(card).toHaveTextContent(/drifting from their Key Results/);
@@ -103,6 +107,7 @@ describe("FirstTimeTour", () => {
   ])("skips the Drift Radar stop when %s", (_name, arrange) => {
     arrange();
     renderWithProviders(<FirstTimeTour />, { initialPath: "/dashboard" });
+    fireEvent.click(screen.getByRole("button", { name: "Take a quick tour" }));
     expect(screen.getByTestId("first-time-tour-step-counter").textContent).toMatch(/1\/3/);
     fireEvent.click(screen.getByTestId("first-time-tour-primary"));
     expect(screen.getByTestId("first-time-tour-step-counter").textContent).toMatch(/2\/3/);
@@ -112,6 +117,7 @@ describe("FirstTimeTour", () => {
 
   it("on the last step the Next label is 'Got it' and clicking persists", () => {
     renderWithProviders(<FirstTimeTour />, { initialPath: "/dashboard" });
+    fireEvent.click(screen.getByRole("button", { name: "Take a quick tour" }));
     fireEvent.click(screen.getByTestId("first-time-tour-primary"));
     fireEvent.click(screen.getByTestId("first-time-tour-primary"));
     fireEvent.click(screen.getByTestId("first-time-tour-primary"));
@@ -128,6 +134,7 @@ describe("FirstTimeTour", () => {
 
   it("Skip persists tourCompletedAt and dismisses", () => {
     renderWithProviders(<FirstTimeTour />, { initialPath: "/dashboard" });
+    fireEvent.click(screen.getByRole("button", { name: "Take a quick tour" }));
     fireEvent.click(screen.getByTestId("first-time-tour-secondary"));
     expect(mockSetPref).toHaveBeenCalledWith(
       "tourCompletedAt",
@@ -137,12 +144,14 @@ describe("FirstTimeTour", () => {
 
   it("ESC dismisses and persists", () => {
     renderWithProviders(<FirstTimeTour />, { initialPath: "/dashboard" });
+    fireEvent.click(screen.getByRole("button", { name: "Take a quick tour" }));
     fireEvent.keyDown(document, { key: "Escape" });
     expect(mockSetPref).toHaveBeenCalledWith("tourCompletedAt", expect.any(String));
   });
 
   it("clicking the backdrop dismisses", () => {
     renderWithProviders(<FirstTimeTour />, { initialPath: "/dashboard" });
+    fireEvent.click(screen.getByRole("button", { name: "Take a quick tour" }));
     fireEvent.click(screen.getByTestId("first-time-tour-backdrop"));
     expect(mockSetPref).toHaveBeenCalledWith("tourCompletedAt", expect.any(String));
   });

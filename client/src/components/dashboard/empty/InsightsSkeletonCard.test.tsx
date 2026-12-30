@@ -13,7 +13,7 @@ describe("InsightsSkeletonCard", () => {
     renderWithProviders(<InsightsSkeletonCard />);
     expect(
       screen.getByText(
-        /Pace's read will start tomorrow morning after a full day of activity/i,
+        /Drift signals appear as activity builds up/i,
       ),
     ).toBeInTheDocument();
   });
@@ -22,7 +22,7 @@ describe("InsightsSkeletonCard", () => {
     renderWithProviders(<InsightsSkeletonCard />);
     expect(
       screen.getByText(
-        /Connect GitHub or Slack to backfill the last 30 days/i,
+        /Connect a source or add work/i,
       ),
     ).toBeInTheDocument();
   });

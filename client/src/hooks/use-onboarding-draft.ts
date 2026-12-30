@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { OnboardingDraftSummary } from "@shared/onboarding";
+import type { InterviewResume, OnboardingDraftSummary } from "@shared/onboarding";
 
 interface UseOnboardingDraftReturn {
+  resume?: InterviewResume;
   draft: OnboardingDraftSummary | null;
   isLoading: boolean;
   isError: boolean;
@@ -16,21 +17,21 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export function useOnboardingDraft(workspaceId: string | undefined): UseOnboardingDraftReturn {
+export function useOnboardingDraft(workspaceId: string | undefined, userId?: string): UseOnboardingDraftReturn {
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ["onboarding-draft", workspaceId],
+    queryKey: ["onboarding-draft", workspaceId, userId],
     queryFn: async () => {
-      const res = await fetch(`/api/onboarding/draft`, {
+      const res = await fetch(`/api/onboarding/draft?resume=1`, {
         headers: {
           ...authHeaders(),
           "x-workspace-id": workspaceId!,
         },
       });
       if (!res.ok) throw new Error(`GET /draft failed: ${res.status}`);
-      const body: { data: { draft: OnboardingDraftSummary | null } } = await res.json();
-      return body.data.draft;
+      const body: { data: { draft: OnboardingDraftSummary | null; resume?: InterviewResume } } = await res.json();
+      return body.data;
     },
     enabled: !!workspaceId,
     staleTime: 0,
@@ -38,7 +39,7 @@ export function useOnboardingDraft(workspaceId: string | undefined): UseOnboardi
 
   const commitMutation = useMutation({
     mutationFn: async () => {
-      if (!workspaceId || !query.data) throw new Error("No draft to commit");
+      if (!workspaceId || !query.data?.draft) throw new Error("No draft to commit");
       const res = await fetch("/api/onboarding/draft/commit", {
         method: "POST",
         headers: {
@@ -46,7 +47,7 @@ export function useOnboardingDraft(workspaceId: string | undefined): UseOnboardi
           ...authHeaders(),
           "x-workspace-id": workspaceId,
         },
-        body: JSON.stringify({ workspaceId, planId: query.data.planId }),
+        body: JSON.stringify({ workspaceId, planId: query.data.draft.planId }),
       });
       if (!res.ok) throw new Error(`Commit failed: ${res.status}`);
       return res.json() as Promise<{ success: boolean; planId: string }>;
@@ -60,7 +61,7 @@ export function useOnboardingDraft(workspaceId: string | undefined): UseOnboardi
 
   const discardMutation = useMutation({
     mutationFn: async () => {
-      if (!workspaceId || !query.data) throw new Error("No draft to discard");
+      if (!workspaceId || !query.data?.draft) throw new Error("No draft to discard");
       const res = await fetch("/api/onboarding/draft/discard", {
         method: "POST",
         headers: {
@@ -68,7 +69,7 @@ export function useOnboardingDraft(workspaceId: string | undefined): UseOnboardi
           ...authHeaders(),
           "x-workspace-id": workspaceId,
         },
-        body: JSON.stringify({ workspaceId, planId: query.data.planId }),
+        body: JSON.stringify({ workspaceId, planId: query.data.draft.planId }),
       });
       if (!res.ok) throw new Error(`Discard failed: ${res.status}`);
       return res.json() as Promise<{ success: boolean }>;
@@ -79,7 +80,8 @@ export function useOnboardingDraft(workspaceId: string | undefined): UseOnboardi
   });
 
   return {
-    draft: query.data ?? null,
+    draft: query.data?.draft ?? null,
+    resume: query.data?.resume,
     isLoading: query.isLoading,
     isError: query.isError,
     commit: async () => {

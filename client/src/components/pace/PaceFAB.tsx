@@ -85,7 +85,7 @@ export function PaceFAB({ hidden = false }: { hidden?: boolean }) {
       data-tour-anchor="pace-fab"
       onClick={() => openChat()}
       data-pulsing={isPulsing ? "1" : "0"}
-      className="fab"
+      className={location.startsWith("/plans/") ? "fab max-md:!hidden" : "fab"}
     >
       <Sparkles size={22} aria-hidden="true" />
       {dotVisible && <span className="dot" data-testid="pace-fab-dot" aria-hidden />}
