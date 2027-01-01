@@ -16,7 +16,11 @@ describe("usePageMeta", () => {
     expect((meta('meta[property="og:title"]') as HTMLMetaElement).content).toBe("Pricing");
     expect((meta('meta[property="og:url"]') as HTMLMetaElement).content).toBe("https://example.test/pricing");
     expect((meta('meta[name="robots"]') as HTMLMetaElement).content).toBe("noindex, nofollow");
+    expect(meta('meta[name="twitter:title"]')).toHaveAttribute("content", "Pricing");
+    expect(meta('meta[name="twitter:description"]')).toHaveAttribute("content", "What it costs.");
     unmount();
+    expect(meta('meta[name="twitter:title"]')).toBeNull();
+    expect(meta('meta[name="twitter:description"]')).toBeNull();
     expect(document.title).toBe("Before");
     expect(meta('meta[name="robots"]')).toBeNull();
   });

@@ -83,6 +83,8 @@ describe("SharedRoadmap", () => {
     expect(screen.getByTestId("row-title")).toHaveTextContent("Grow revenue (Q2 plan) · 2");
     expect(screen.getByText(copy.readOnly)).toBeInTheDocument();
     expect(document.title).toContain("Board review");
+    expect(document.head.querySelector('meta[property="og:title"]')?.getAttribute("content")).toMatch(/^Shared roadmap \|/);
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toMatch(/\/shared-roadmap$/);
   });
 
   it("the timeline renders one list per row, each named by its row title", async () => {

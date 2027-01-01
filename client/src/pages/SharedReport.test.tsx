@@ -195,6 +195,8 @@ describe("SharedReport", () => {
     const { unmount } = renderWithProviders(<SharedReport />);
     await waitFor(() => expect(robots()).not.toBeNull());
     expect(robots()).toHaveAttribute("content", "noindex, nofollow");
+    expect(document.head.querySelector('meta[property="og:title"]')?.getAttribute("content")).toMatch(/^Shared report \|/);
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toMatch(/\/shared-report$/);
     unmount();
     expect(robots()).toBeNull();
   });

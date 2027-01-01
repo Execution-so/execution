@@ -14,7 +14,7 @@ describe("PublicNavbar", () => {
   it.runIf(isCloud)("links: product pages and GitHub, Log in, Request access, every one a real anchor", () => {
     stubViewport(false);
     renderWithProviders(<PublicNavbar />, { initialPath: "/pricing" });
-    for (const [name, href] of [["Product", "/product"], ["Pace", "/#pace"], ["Integrations", "/integrations"], ["Open source", "/#open-source"], ["GitHub Private", "https://github.com/Execution-so/execution"], ["Pricing", "/pricing"], ["Log in", "/login"], ["Request access", "/waitlist"]] as const) {
+    for (const [name, href] of [["Product", "/product"], ["Pace", "/#pace"], ["Integrations", "/integrations"], ["Open source", "/#open-source"], ["GitHub Private", "/#open-source"], ["Pricing", "/pricing"], ["Log in", "/login"], ["Request access", "/waitlist"]] as const) {
       expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
     }
     expect(screen.getByRole("link", { name: "Pricing" })).toHaveAttribute("aria-current", "page");
@@ -25,7 +25,7 @@ describe("PublicNavbar", () => {
     renderWithProviders(<PublicNavbar />, { initialPath: "/pricing" });
     const button = screen.getByRole("button", { name: /menu/i });
     expect(button).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByRole("link", { name: "GitHub Private" })).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "GitHub Private" })).not.toHaveAttribute("target");
     fireEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(document.body.style.overflow).toBe("hidden");

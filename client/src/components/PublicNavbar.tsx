@@ -58,10 +58,10 @@ export function PublicNavbar() {
         {source && (
           <a
             href={source.href}
-            target="_blank"
+            target={source.private ? undefined : "_blank"}
             rel="noopener noreferrer"
             className="navlink flex min-h-[44px] items-center gap-1.5 whitespace-nowrap px-1.5"
-            title={source.private ? "Private until launch. GitHub may show a 404." : "View the self-hosted edition on GitHub"}
+            title={source.private ? "Learn about the self-hosted edition. The repository is still private." : "View the self-hosted edition on GitHub"}
           >
             <Github size={17} aria-hidden="true" className="hidden min-[375px]:block" />
             GitHub{" "}

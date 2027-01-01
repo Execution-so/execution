@@ -2,6 +2,8 @@ import { useEffect } from "react";
 
 export interface PageMeta {
   title: string;
+  /** A more specific browser tab title that stays out of social previews. */
+  tabTitle?: string;
   description: string;
   canonical?: string;
   noindex?: boolean;
@@ -25,12 +27,14 @@ const metaByProp = (property: string, content: string) =>
   upsert(`meta[property="${property}"]`, () => { const m = document.createElement("meta"); m.setAttribute("property", property); return m; }, (el) => el.setAttribute("content", content));
 
 /** Per-page head tags for the public pages (spec E7). Restores the previous values on unmount. */
-export function usePageMeta({ title, description, canonical, noindex }: PageMeta): void {
+export function usePageMeta({ title, tabTitle, description, canonical, noindex }: PageMeta): void {
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = title;
+    document.title = tabTitle ?? title;
     const undo = [
       metaByName("description", description),
+      metaByName("twitter:title", title),
+      metaByName("twitter:description", description),
       metaByProp("og:title", title),
       metaByProp("og:description", description),
     ];
@@ -43,5 +47,5 @@ export function usePageMeta({ title, description, canonical, noindex }: PageMeta
       document.title = previousTitle;
       undo.reverse().forEach((fn) => fn());
     };
-  }, [title, description, canonical, noindex]);
+  }, [title, tabTitle, description, canonical, noindex]);
 }

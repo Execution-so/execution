@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePageMeta } from "@/hooks/use-page-meta";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { BrandMark } from "@/components/public/BrandMark";
@@ -8,7 +9,7 @@ import { STATUS_LABELS } from "@/components/roadmap/bar-styling";
 import { parseDateOnly } from "@/lib/date-only";
 import { roadmapCopy } from "@/lib/copy/roadmap";
 import { BRAND, BRAND_DOMAIN } from "@shared/brand";
-import type { PublicRoadmap, PublicRoadmapInitiative } from "@shared/shared-roadmap";
+import { SHARED_ROADMAP_PATH, type PublicRoadmap, type PublicRoadmapInitiative } from "@shared/shared-roadmap";
 
 /**
  * /shared-roadmap#<token>: what a roadmap share link opens, read with no sign
@@ -53,25 +54,15 @@ export default function SharedRoadmap() {
     refetchOnWindowFocus: false,
   });
 
-  // A private page behind a secret: search engines are asked to stay out.
-  useEffect(() => {
-    const robots = document.createElement("meta");
-    robots.name = "robots";
-    robots.content = "noindex, nofollow";
-    document.head.appendChild(robots);
-    return () => robots.remove();
-  }, []);
-
   const data = roadmap.data;
   const gone = token === "" || data === null;
-  useEffect(() => {
-    if (!data) return;
-    const before = document.title;
-    document.title = `${data.name} | ${BRAND.name}`;
-    return () => {
-      document.title = before;
-    };
-  }, [data]);
+  usePageMeta({
+    title: `Shared roadmap | ${BRAND.name}`,
+    tabTitle: data ? `${data.name} | ${BRAND.name}` : undefined,
+    description: "View the shared roadmap in read-only mode.",
+    canonical: `${BRAND.url}${SHARED_ROADMAP_PATH}`,
+    noindex: true,
+  });
 
   return (
     <div className="min-h-dvh bg-(--paper) flex flex-col">

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { usePageMeta } from "@/hooks/use-page-meta";
 import { useQuery } from "@tanstack/react-query";
 import { BrandMark } from "@/components/public/BrandMark";
 import { commitMappingsCopy } from "@/lib/copy/commitMappings";
 import { BRAND, BRAND_DOMAIN } from "@shared/brand";
-import type { SharedReport as Report, SharedReportPullRequest } from "@shared/shared-report";
+import { SHARED_REPORT_PATH, type SharedReport as Report, type SharedReportPullRequest } from "@shared/shared-report";
 
 /**
  * /shared-report#<token>: what a share link opens. Pull requests by Key
@@ -49,17 +50,14 @@ export default function SharedReport() {
     staleTime: 60 * 1000,
   });
 
-  // A private page behind a secret: search engines are asked to stay out.
-  useEffect(() => {
-    const robots = document.createElement("meta");
-    robots.name = "robots";
-    robots.content = "noindex, nofollow";
-    document.head.appendChild(robots);
-    return () => robots.remove();
-  }, []);
-
   const data = report.data;
   const gone = token === "" || data === null;
+  usePageMeta({
+    title: `Shared report | ${BRAND.name}`,
+    description: "Review pull requests grouped by Key Result.",
+    canonical: `${BRAND.url}${SHARED_REPORT_PATH}`,
+    noindex: true,
+  });
 
   return (
     <div className="min-h-dvh bg-(--paper) flex flex-col">
